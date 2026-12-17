@@ -7,7 +7,7 @@ import json
 from contextvars import ContextVar, Token
 from pathlib import Path
 
-from . import REFERENCES, ROOT
+from . import REFERENCES, ROOT, kit
 from .color import best_fg
 from .errors import ConfigError, NeedsInput, Refused, ShowcaseError
 from .facts import RepoFacts, captured_file_exists
@@ -157,6 +157,11 @@ class Brand:
         if own.get("identity_pending"):
             raise NeedsInput("brand-identity", f"family {name!r} needs an owner-supplied palette and mark")
         fam = deep_merge(self.raw.get("defaults", {}), own)
+        if kit.has_ref(fam):  # kit: colours resolve from the pinned, vendored brand kit (scripts/ctshowcase/kit.py)
+            fam = kit.resolve(fam, kit.load(self.root, self.raw.get("brand_kit")))
+            for key in ("badge_brand", "badge_accent"):  # shields.io hex, no '#'
+                if isinstance(fam.get(key), str):
+                    fam[key] = fam[key].lstrip("#")
         for chip in ("chip_key", "chip_attr"):  # a family that sets a chip bg without fg gets a computed fg
             oc = (own.get("tokens") or {}).get(chip) or {}
             if oc.get("bg") and not oc.get("fg"):

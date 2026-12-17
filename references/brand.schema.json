@@ -22,8 +22,16 @@
  "additionalProperties": false,
  "$defs": {
   "hex": {
-   "type": "string",
-   "pattern": "^#[0-9A-Fa-f]{6}$"
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    {
+     "type": "string",
+     "pattern": "^kit:(palette\\.[a-z]+\\.[a-z0-9]+|themes\\.(dark|light)\\.--color-[a-z0-9-]+)$"
+    }
+   ]
   },
   "chip": {
    "type": "object",
@@ -356,6 +364,30 @@
   "standard": {
    "type": "string",
    "pattern": "^ct-std-v1(\\.\\d+)?$"
+  },
+  "brand_kit": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "version",
+    "tokens"
+   ],
+   "properties": {
+    "version": {
+     "type": "string",
+     "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "tag": {
+     "type": "string",
+     "pattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "tokens": {
+     "type": "string"
+    },
+    "logo_checksums": {
+     "type": "string"
+    }
+   }
   },
   "brand_strings": {
    "type": "object",
