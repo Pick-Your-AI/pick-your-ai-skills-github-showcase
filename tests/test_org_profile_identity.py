@@ -7,6 +7,7 @@ import yaml
 
 from conftest import run_cli
 from test_credit_identity_boundary import identity_sections
+from ctshowcase.config import DEFAULT_CONFIG, Brand
 
 OWNER = "Pick-Your-AI"
 ALIAS = "Northwind-AI-Alias"
@@ -71,8 +72,8 @@ def test_cli_unaffiliated_foreign_profile_stays_in_own_identity(inputs, tmp_path
     assert "Security" in text
     assert "showcase:footer:start" not in text
     badges = [a for a in payload["assets"] if a["kind"] == "badge"]
-    assert all(a["colour"] in (inputs[0]["families"]["pickyourai"]["tokens"]["chip_attr"]["bg"],
-                                inputs[0]["families"]["pickyourai"]["tokens"]["accent_deep"]) for a in badges)
+    tokens = Brand(inputs[0], DEFAULT_CONFIG).family("pickyourai")["tokens"]  # kit: colours resolve as the CLI does
+    assert all(a["colour"] in (tokens["chip_attr"]["bg"], tokens["accent_deep"]) for a in badges)
     if state == "public":
         assert "sample-tool" in text and "## Featured" in text and "## All projects" in text
     else:

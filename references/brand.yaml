@@ -4,6 +4,14 @@
 # After editing, regenerate the stdlib lock copy:  python3 scripts/showcase.py config --write-lock
 schema_version: 1
 standard: ct-std-v1
+# Pinned Pick Your AI brand kit, vendored unchanged in assets/brand-kit/ (procedure: assets/brand-kit/README.md).
+# A family colour written `kit:palette.<hue>.<step>` or `kit:themes.<dark|light>.<--color-name>` is read from this
+# release's tokens.flat.json at load time; the config keeps no copy of the kit palette.
+brand_kit:
+  version: "1.0.1"
+  tag: v1.0.1
+  tokens: assets/brand-kit/tokens/tokens.flat.json
+  logo_checksums: assets/brand-kit/logo/checksums.txt
 
 brand_strings:
   company: CompleteTech LLC
@@ -315,36 +323,37 @@ families:
       icon_ink: "#3A1A33"
       icon_spark: "#6B214F"      # deep magenta: readable on pink
   pickyourai:
-    # Pick Your AI's own palette, from Pick-Your-AI/.github assets/PROMPTS.md and build_assets.py (teal surfaces, one amber
-    # accent, deep teal ground). Not CompleteTech branding. Unmeasured: the layout has no Pick Your AI golden yet.
+    # Pick Your AI: colours are references into the pinned brand kit (brand_kit above), with the same values as the
+    # earlier local copy (teal surfaces, one amber accent, deep teal ground). Not CompleteTech branding. Unmeasured:
+    # the layout has no Pick Your AI golden yet. Role mapping and fonts wait on owner decisions (.github#107).
     measured: false
     company_label: Pick Your AI
-    badge_brand: "0F766E"          # README badges (shields.io hex, no #): teal, not CompleteTech blue
-    badge_accent: "115E59"
+    badge_brand: "kit:palette.teal.700"   # README badges; resolved without the "#" for shields.io
+    badge_accent: "kit:palette.teal.800"
     eyebrow_case: upper
-    canvas: {kind: flat-grid, color: "#042F2E", grid: "#14B8A6", grid_opacity: 0.07}
+    canvas: {kind: flat-grid, color: "kit:palette.teal.950", grid: "kit:palette.teal.500", grid_opacity: 0.07}
     tokens:
-      eyebrow: "#5EEAD4"
-      title: "#F0FDFA"
-      subtitle: "#CCFBF1"
-      body: "#CCFBF1"
-      muted: "#99F6E4"
-      ink: "#042F2E"
-      plate_low: "#042F2E"
-      card_fill: "#F0FDFA"           # light icon card, as CompleteTech: the icon prompt and QA assume dark ink on a light plate
-      card_ink: "#042F2E"
-      card_edge: "#CCFBF1"
-      card_shadow: {dx: 6, dy: 8, blur: 12, color: "#000000", opacity: 0.35}
-      chip_key: {bg: "#FBBF24", fg: "#042F2E"}
-      chip_attr: {bg: "#115E59", fg: "#F0FDFA"}
-      bar: {from: "#115E59", to: "#14B8A6", height: 6}
-      edge: {color: "#14B8A6", opacity: 0.28}
-      gold_trace: "#FBBF24"
-      accent: "#14B8A6"
-      accent_mid: "#14B8A6"
-      accent_deep: "#115E59"
-      icon_ink: "#0F766E"
-      icon_spark: "#B45309"          # deep amber: readable on the light icon card (the chip and accent stay #FBBF24)
+      eyebrow: "kit:palette.teal.300"
+      title: "kit:palette.teal.50"
+      subtitle: "kit:palette.teal.100"
+      body: "kit:palette.teal.100"
+      muted: "#99F6E4"            # NOT in kit v1.0.1; its replacement is a role choice for .github#108, not made here
+      ink: "kit:palette.teal.950"
+      plate_low: "kit:palette.teal.950"
+      card_fill: "kit:palette.teal.50"           # light icon card, as CompleteTech: the icon prompt and QA assume dark ink on a light plate
+      card_ink: "kit:palette.teal.950"
+      card_edge: "kit:palette.teal.100"
+      card_shadow: {dx: 6, dy: 8, blur: 12, color: "kit:palette.base.black", opacity: 0.35}
+      chip_key: {bg: "kit:palette.amber.400", fg: "kit:palette.teal.950"}
+      chip_attr: {bg: "kit:palette.teal.800", fg: "kit:palette.teal.50"}
+      bar: {from: "kit:palette.teal.800", to: "kit:palette.teal.500", height: 6}
+      edge: {color: "kit:palette.teal.500", opacity: 0.28}
+      gold_trace: "kit:palette.amber.400"
+      accent: "kit:palette.teal.500"
+      accent_mid: "kit:palette.teal.500"
+      accent_deep: "kit:palette.teal.800"
+      icon_ink: "kit:palette.teal.700"
+      icon_spark: "kit:palette.amber.700"          # deep amber: readable on the light icon card (the chip and gold trace stay amber.400)
   libreevolve:
     badge_brand: "10B981"
     badge_accent: "065F46"
@@ -795,7 +804,7 @@ orgs:
     eyebrow: null
     brand_topic: pick-your-ai
     family_topics: []
-    mark: assets/orgs/Pick-Your-AI/mark.png
+    mark: assets/brand-kit/logo/png/mark-512.png   # kit v1.0.1 file, unchanged (sha256 in logo/checksums.txt)
     hub_url: https://pickyour.ai
     footer: false
   Jevelopers-neatHack-2026:
