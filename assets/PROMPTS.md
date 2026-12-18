@@ -1,53 +1,56 @@
 # Image provenance
 
-One block per committed generated asset (format: `references/art-direction.md`, "Provenance record").
+One block per committed generated asset (format: `references/art-direction.md`, "Provenance record", and `pick-your-ai-brand-kit/imagery.md`).
 
 ## assets/icon.png
-- Dates: original generation 2026-10-31 (Codex session; the record is preserved in commit `d162597ff629913dce5f43ae50f3fabb265a5ba8`); normalisation and regeneration of this repository's own outputs 2026-11-01.
-- Tool: OpenAI built-in image generation invoked by Codex; model ID `not exposed` by the tool. No CLI transport is claimed.
-- Seed: `not supported`
-- Reference images: none
-- Prompt (verbatim, the adapted prompt recorded in `d162597ff629913dce5f43ae50f3fabb265a5ba8:assets/PROMPTS.md`: genuinely transparent background, at least 16.5 percent margin, opaque artwork inside the central 688 by 688 square, and the single-candidate instruction appended to each of the four calls):
+- **Used in:** Repository icon (`assets/icon.png`), composited by `showcase.py` into `docs/images/banner.png`, `docs/images/card.svg`, and `assets/social-preview.png`.
+- **Date:** 2026-12-18 (UTC)
+- **Tool and model:** Codex CLI 0.178.0 / `gpt-6.2-astra` (`image_gen.generation`, C2PA `ChatGPT gpt-image`)
+- **Seed:** not supported
+- **Reference images:** none
+- **Alt text:** Illustration: a wide rounded-rectangle showcase banner frame resting above two stacked blank preview cards in brand teal, with one amber four-point diamond spark at the upper-right corner.
+- **Prompt:** (verbatim, fenced)
 
 ```text
-[STYLE LOCK — completetech]
-Clean glossy isometric 3D product illustration, orthographic isometric camera from the front-left. Every scene sits on one rounded-rectangle platform: deep navy (#001F3F) top, ink (#0F172A) sides, a thin glowing sky-blue (#00A7FD) edge line, floating above an empty background with a soft contact shadow. Objects are smooth satin plastic in sky blue (#00A7FD), azure (#0081ED), royal blue (#005ADD) and off-white (#F1F5F9), with small warm-gold (#FFC300) details. Glass parts are frosted translucent blue. Thin gold circuit traces ending in round solder pads link the objects across the platform top. Soft rounded geometry, subtle bevels, bloom on gold details only, key light from the upper left, calm and uncluttered.
+Use your image generation capability to create ONE image. Do not create, modify, or inspect any files.
 
-[SUBJECT]
-A curated stack of blank repository presentation cards, a blank terminal window and a magnifier that checks their alignment.
+NEON NIGHT REPO ICON · Pick-Your-AI/pick-your-ai-skills-github-showcase
 
-[OBJECTS]
-Card stack, blank terminal window, magnifier.
+Create one square 1024 × 1024 px image of a single repository glyph.
+Use a simple flat geometric silhouette with crisp vector-style strokes and one small accent spark.
+Fill the entire background with one perfectly flat, untextured #F0FDFA colour: no vignette, texture, gradient, shadow, floor or glow in the background. Keep the glyph inside the central 688 × 688 px square.
+Size class WIDE: the glyph spans close to the full 688 px width and is about 430 to 560 px tall.
 
-[COMPOSITION]
-Isolated platform and objects on a genuinely transparent background; no floor, grid, gradient or glow touching the edges; at least 16.5% transparent margin on all sides; all opaque artwork inside the central 688 by 688 pixel square. Square 1024x1024.
+GLYPH: Framed repository banner over stacked preview cards. A wide rounded-rectangle showcase frame enclosing a small empty square emblem box on the left and two short horizontal rule lines on the right, resting above two slightly offset blank card outlines stacked beneath it like a repository gallery. Flat geometric shapes, even stroke weight, nothing else.
+SPARK PLACEMENT: One small filled four-point diamond spark sitting at the upper-right corner of the showcase frame.
+PALETTE: flat outline #0F766E; one filled spark in #B45309; perfectly flat background #F0FDFA.
+The spark is the only filled shape and the only element in #B45309; keep the glyph outline in #0F766E so the spark remains distinct at small sizes.
 
-[PALETTE]
-Use only these colors: #0F172A, #001F3F, #00A7FD, #0081ED, #005ADD, #FFC300, #F8FAFC, #F1F5F9, #64748B. Gold #FFC300 is for small details only.
+No text, letters, numbers, words, logos, brand marks, human figures, faces, robots, brains, violet/purple tones, neon glow, gradients, 3D shading, drop shadows, frames, tiles, or third-party IP. Nothing within the outer 15% margin.
 
-[EXCLUSIONS]
-No text, letters, numbers, symbols, words, labels, signatures, watermarks, logos, brand marks or interface text; every paper, screen and sign surface stays blank. No people, human faces or human hands. No photorealism, no clutter, no extra objects. No letters, typography, code, numbers, logos, marks or brand emblems. No check-mark symbols. Keep details bold enough to remain recognizable at 48 pixels.
-Create exactly ONE finished square icon candidate, not a collage or sheet. Candidate N of a four-candidate selection. Maintain the exact family style; optimize for a legible, compact silhouette at 48 pixels. No text of any kind.
+Produce one image.
+Render as a flat glyph in the light-surface inks (#0F766E and #B45309 on #F0FDFA), without a tile or glow, crisp edges, uniform stroke width, no noise or paper grain. Do not render the repository name in the image.
 ```
 
-- Candidates: four separate single-image candidates (candidate N of a four-candidate selection); selected: candidate 1, because it preserves the requested card, window and magnifier composition, contains no text or brand marks and reads at 48 px. Raw candidate sha256 `4511e310598f834befb90777f67bae4d26289545ad1354a05c1f79c72f94cdb7` (private, kept out of the repository and never committed).
-- Post-processing: `showcase.py content icon normalize --ground transparent` at merged commit `04fbc0a` (render verified at `6c31d31` in the exact-commit VM); output 1024x1024 PNG, 54099 bytes (52.8 KB), sha256 `a1bbf17b8f066ec7e8442a323d4b1a21656a8f8788a1e54ece6f83e76dde7bf5`.
+- **Images requested:** 1 image per invocation across 4 serial single-image invocations; **selected:** 1 (reason: first candidate passing all 12 strict automated QA checks — 4.93:1 contrast on `#F0FDFA`, ΔE 5.3 family ink, clean OCR — with clean wide banner-over-cards silhouette and crisp 48 px readability).
+  - Candidate 1 (**selected**): session `01a286db-b530-7302-933d-0cddf14f0fcc`, `$CODEX_HOME/generated_images/01a286db-b530-7302-933d-0cddf14f0fcc/exec-2950af71-c653-43cb-8c64-ccf1757d3d64.png`
+  - Candidate 2 (passing backup, not selected — candidate 1 selected first in generation order): session `01a286dc-1a46-74b1-a6c3-6bc359a21938`, `$CODEX_HOME/generated_images/01a286dc-1a46-74b1-a6c3-6bc359a21938/exec-6a652de9-6fa1-48f9-9ce5-1bfa91d7e520.png`
+  - Candidate 3 (passing backup, not selected — candidate 1 selected first in generation order): session `01a286dc-79c0-7d70-8519-a4805239f1a1`, `$CODEX_HOME/generated_images/01a286dc-79c0-7d70-8519-a4805239f1a1/exec-1851722f-3c11-4363-ab97-b076859397aa.png`
+  - Candidate 4 (passing backup, not selected — candidate 1 selected first in generation order): session `01a286dc-d1ec-7742-b59e-bdd9693444e2`, `$CODEX_HOME/generated_images/01a286dc-d1ec-7742-b59e-bdd9693444e2/exec-8209feca-5b71-4df1-a3dc-34f0cc333699.png`
+- **Post-processing:** `showcase.py 1.0.0 content icon normalize --ground auto --strict --min-contrast 4.5 --ocr` (keyed `#E7F9F7` to transparent, trimmed `[210, 344, 1074, 921]`, Lanczos resized to 688 px longest side inside 1024×1024 RGBA); output sha256 `74cea52174d214be6bd70eb364d84eca7857f0c170b14e0aae1f4a16cb957a5d`; size `123.8 KB` (`126,723` bytes).
+- **Originals:** Kept outside the repository under local `$CODEX_HOME/generated_images/`; only the normalized `assets/icon.png` is committed.
 
 ## docs/images/banner.png
-- Date: 2026-11-01
-- Generated by `scripts/showcase.py banner` from the committed `.github/showcase.yml` and `assets/icon.png`, without `--chip`, `--key-chip` or `--icon`. Not hand-edited.
-- Visually accepted by the root at `6924015` (receipt `visual-review-132-6924015.json`).
-- sha256 `f6dcc89cc0159d1d458c26960f13a830f0a2d3636b1258dffd6e72a0f9bd3b46`
+- **Date:** 2026-12-18 (UTC)
+- **Generated by:** `scripts/showcase.py banner --allow-unmeasured` under Pick Your AI single-amber config (`pickyourai` family) from `.github/showcase.yml` and `assets/icon.png`. Not hand-edited.
+- **Output:** 2560×720 PNG, `124,404` bytes.
 
 ## docs/images/card.svg
-- Date: 2026-11-01
-- Generated by `scripts/showcase.py card` from the committed `.github/showcase.yml` and `assets/icon.png`, without `--chip`, `--key-chip` or `--icon`. Not hand-edited.
-- Visually accepted by the root at `6924015` (receipt `visual-review-132-6924015.json`).
-- sha256 `c44a9db0388202a334a2cf032cb8d27c562aa3bd4aee726d0351671d36d1b092`
+- **Date:** 2026-12-18 (UTC)
+- **Generated by:** `scripts/showcase.py card --allow-unmeasured` under Pick Your AI single-amber config (`pickyourai` family) from `.github/showcase.yml` and `assets/icon.png`. Verified 0 findings under `pick-your-ai-brand-kit/scripts/brand_check.py --mode enforce`. Not hand-edited.
+- **Output:** 400×160 SVG, `26,721` bytes.
 
 ## assets/social-preview.png
-- Date: committed on 2026-11-01 in `c80db0443895d740d1ad730884dc8f1817d190aa`; the original render date is not recorded here.
-- Generator contract: `scripts/showcase.py content social`, using the configured repository presentation and `assets/icon.png`. No new image-model call or seed is recorded; the embedded icon's source and rights provenance is documented above.
-- Source record: [PR #135](https://github.com/CompleteTech-Skills/github-showcase-skill/pull/135) and commit `c80db0443895d740d1ad730884dc8f1817d190aa` record a byte-identical copy of the reviewed `own-132` render, also reproduced by the native Windows replay. The exact original command arguments are not committed.
-- Post-processing: none when added to the repository; not regenerated, hand-edited or uploaded by PR #135.
-- Output: 1280×640 PNG, sha256 `5d318b92b04518de4a86af0429ef864a97390f6e4cc245a9d7cf78b18a433152`.
+- **Date:** 2026-12-18 (UTC)
+- **Generated by:** `scripts/showcase.py content social --allow-unmeasured` under Pick Your AI single-amber config (`pickyourai` family) from `.github/showcase.yml` and `assets/icon.png`. Not hand-edited.
+- **Output:** 1280×640 PNG, `83,676` bytes.

@@ -1,38 +1,28 @@
-# CompleteTech LLC Skills: branding and handoffs
+# Pick Your AI Skills: branding and handoffs
 
-[Start here](ONBOARDING.md) · [Asset rights](BRAND_ASSETS.md) · [Specialist instructions](SKILL.md)
+[Start here](ONBOARDING.md) · [Asset rights](BRAND_ASSETS.md) · [Specialist instructions](SKILL.md) · [Pick Your AI Brand Kit](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit)
 
-## Resolve identity before rendering
+## Pick Your AI identity first
 
-This skill renders the identity of the organization that owns the repository, never a guess. The owner's row in `references/brand.yaml` selects the brand family (CompleteTech, AI Ascension, Jev Engineering, jevplay.games, LibreEvolve, Touched By An Agent or romgenie), its company label, eyebrow and palette. Excluded, hold and T3 owners are refused. Preserve the operator's explicit settings; ask about unresolved identity instead of applying CompleteTech branding to a business outside the estate. The only outside name the examples use is the fictional demo client, Northwind Trading Co.
+This repository (`Pick-Your-AI/pick-your-ai-skills-github-showcase`) is Pick Your AI's fork of upstream [`CompleteTech-Skills/github-showcase-skill`](https://github.com/CompleteTech-Skills/github-showcase-skill) (MIT). When generating assets for **Pick Your AI** repositories, the authoritative brand specification is [`Pick-Your-AI/pick-your-ai-brand-kit`](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit) (Decisions `0001`–`0005`):
 
-T2 families keep their own look: AI-Ascension keeps its existing banners, TouchedByAnAgent is on hold until the user decides whether it mentions CompleteTech, and T3 orgs (Pick-Your-AI, Jevelopers-neatHack-2026) get nothing until their co-owners sign off. CompleteTech examples identify this library, not permission to represent another business.
+- **Name:** Always write **Pick Your AI** in prose, titles, README headings, alt text, and metadata (`Pick-Your-AI` only for the GitHub org/URL, `pickyour.ai` only for the domain). Never write `"PickYour.AI"`, `"PickYourAI"`, `"PYA"`, or `"the PCPartPicker of AI"`.
+- **No CompleteTech branding on Pick Your AI repos:** `Pick-Your-AI` has `footer: false` in `references/brand.yaml` and `tier: T3`. Never emit a CompleteTech LLC footer, CompleteTech logo, or CompleteTech claim on any Pick Your AI repository.
+- **Single-amber palette:** Deep teal `#042F2E` canvas, teal scale (`#F0FDFA`, `#CCFBF1`, `#5EEAD4`, `#14B8A6`, `#0F766E`, `#115E59`), and **one** small amber accent (`#B45309` on the light icon card, `#FBBF24` on the Pick Your AI mark). Keep `docs/images/card.svg` and `AGENTS.md` passing `pick-your-ai-brand-kit/scripts/brand_check.py`.
+- **Logos:** Copy Pick Your AI mark and lockups byte-for-byte from `pick-your-ai-brand-kit/logo/` matching `logo/checksums.txt`. Never redraw, trace, recolour, or regenerate the mark with an image model.
 
-Use only the committed brand files in `assets/brand/` and the per-org marks in `assets/orgs/`. Do not synthesize replacement marks, fetch remote artwork, crop, mask or recolour a mark, redistribute fonts outside their OFL terms, or transfer private seals or signatures to public repositories. The MIT code license does not replace the asset policy.
+## Resolve identity before rendering (multi-org engine)
+
+The underlying skill engine renders the identity of the organization that owns the target repository from `references/brand.yaml` — never a guess. Excluded, hold, and T3 owners are refused by default; `Pick-Your-AI` requires `--allow-t3` plus a valid private `--t3-signoff-file`. Multi-org brand rows and synthetic fixtures (including the fictional `Northwind Trading Co.` demo client and upstream `CompleteTech` test fixtures) are retained in `references/brand.yaml`, `assets/brand/`, and `assets/orgs/` so the upstream multi-org test suite and package contract stay green; they never authorize applying another organization's branding to Pick Your AI repositories.
 
 ## Palette and type
 
-The palette, fonts and logo paths are data, kept in one place: [`references/brand.yaml`](references/brand.yaml). Generators read nothing else, and the quality gate rejects colour literals in `scripts/`. [references/art-direction.md](references/art-direction.md) documents each family's palette and motif for people and image prompts; when the two disagree, `brand.yaml` is what renders.
+The generator palette, fonts and asset paths live in [`references/brand.yaml`](references/brand.yaml) (with lock file `references/brand.lock.json`). Generators read nothing else, and the quality gate rejects colour literals in `scripts/`. Every surface uses one dark design on both GitHub themes (decision 21), with all text outlined to paths at build time. For web/app UIs in Pick Your AI repositories, self-host Space Grotesk, DM Sans, and IBM Plex Mono from `pick-your-ai-brand-kit/fonts/`.
 
-The estate uses one dark design per surface on both GitHub themes (decision 21). The navy grid plate reads on white pages too, as the php2shell-check banner shows. The decision 18 footer is the one place a light and a dark logo are swapped with `<picture>`, because the logo itself must stay visible on both themes.
+## Footer and attribution boundaries
 
-Typography: Poppins (eyebrows, subtitles, chips) and JetBrains Mono (slugs) for CompleteTech; Fraunces and Bricolage Grotesque for AI Ascension; Press Start 2P only at 36 px or larger for jevplay.games. All text is outlined to paths at build time.
-
-## Configured skill credit
-
-Every README and profile README the skill manages places one skill-credit block immediately before the unchanged final decision 18 footer:
-
-```html
-<!-- showcase:credit:start -->
-<!-- generated-by: github-showcase-skill v=1.0.0 std=ct-std-v1 -->
-<p align="center"><sub>README styled with <a href="https://github.com/CompleteTech-Skills/github-showcase-skill">github-showcase-skill</a> by CompleteTech LLC · <a href="https://github.com/CompleteTech-Skills/github-showcase-skill#quick-start">Get the skill</a></sub></p>
-<!-- showcase:credit:end -->
-```
-
-The visible wording is *README styled with [github-showcase-skill](https://github.com/CompleteTech-Skills/github-showcase-skill) by CompleteTech LLC · [Get the skill](https://github.com/CompleteTech-Skills/github-showcase-skill#quick-start)*. Its parts (`credit_prefix`, the skill name and URL, `credit_suffix`, `install_label`, `install_url`) live only in the `attribution` row of `references/brand.yaml`. The credit never goes inside the footer, the footer's markup stays byte-identical, and it stays the only `<picture>`. T2 families carry the same credit, because the footer they already carry names CompleteTech LLC (decision 18). The Enterprise has no README and gets no credit.
+`Pick-Your-AI` sets `footer: false`, so `showcase.py readme` and `showcase.py footer --check` emit zero CompleteTech footers or credit lines on Pick Your AI repositories. Upstream T1/T2 multi-org footer support remains in the engine solely for upstream compatibility and test coverage.
 
 ## Handoff to the next skill
 
-Carry verified facts and their sources, artifact path/version, approved identity and local logo path, palette overrides, confidentiality, intended audience, approval owner/status, blockers and next specialist. Preserve these in the orchestrator's existing `project_state`; do not replace its workflow schema with an incompatible parallel state format. For estate work, also carry the `logs[]` codes and any change records the commands emitted, unchanged.
-
-Missing approval stays unknown or draft. Rendering, a passing lint, a clean package check or a reused brand does not authorize a GitHub write, publication, visibility change or launch. Review the actual output for clipping, contrast, placeholders and factual accuracy before approved use, and judge art as a set on a contact sheet.
+Carry verified facts and their sources, artifact paths/versions, approved identity, `logs[]` codes, change records, `brand_check.py` status, approval owner/status, blockers, and next specialist. Missing approval stays unknown or draft. Rendering, a passing lint, or a clean `doctor` row never authorizes a GitHub write, push, publication, visibility change, or launch. Judge art as a set on dark and light contact sheets before approval.
