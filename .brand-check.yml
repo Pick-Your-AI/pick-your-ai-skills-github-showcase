@@ -1,0 +1,8 @@
+# Brand-check configuration for Pick-Your-AI/pick-your-ai-skills-github-showcase.
+# Reference: https://github.com/Pick-Your-AI/pick-your-ai-brand-kit/blob/main/decisions/0005-enforcement.md
+#
+# Per decision 0005, repositories that do not ship a Pick Your AI web/mobile interface run the
+# `agents` check. This fork also carries upstream multi-org brand masters (`assets/brand/`,
+# `assets/orgs/`) and synthetic fixture previews (`assets/examples/`, `examples/repos/`) required
+# by the upstream multi-org test suite and package contract (`scripts/validate_package.py`).
+checks: [agents]

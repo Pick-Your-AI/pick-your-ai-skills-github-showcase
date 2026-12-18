@@ -1,34 +1,58 @@
 {
- "config_sha256": "09228dc8378c61982db1ba451bb46dc545fdfab2bc45169feb81ff005daf240e",
- "fingerprint": "c6b359fa5c2659b908c5b348ec4c365f344766e1fd4f47f387a72816764e47bb",
- "inputs": {
-  "description": "Generate CompleteTech LLC GitHub banners, cards, icons and READMEs, with repository checks and metadata plans.",
-  "icon_sha256": "a1bbf17b8f066ec7e8442a323d4b1a21656a8f8788a1e54ece6f83e76dde7bf5",
-  "language": "Python",
-  "license": "MIT",
-  "override_sha256": "750ad1a2898d2dedf41d61b6bbcd8304834e661a8c98eac2e5ca5251b4dc310d",
-  "owner": "CompleteTech-Skills",
-  "repo": "github-showcase-skill",
-  "topics": [
-   "agent-skills",
-   "agentic-ai",
-   "claude-skill",
-   "codex-skill",
-   "completetech",
-   "content-creation",
-   "python"
+ "evidence": {
+  "config_sha256": "300b5450ece5975a6c6b35a7550fd3e8921fad5cd5d31a727fdd69af2f4db4e1",
+  "inputs": {
+   "description": "Generate CompleteTech LLC GitHub banners, cards, icons and READMEs, with repository checks and metadata plans.",
+   "icon_sha256": "74cea52174d214be6bd70eb364d84eca7857f0c170b14e0aae1f4a16cb957a5d",
+   "language": "Python",
+   "license": "MIT",
+   "override_sha256": "d7a20729fa1292ce01f88238514f832da369d983d551feb58786423472876d82",
+   "owner": "Pick-Your-AI",
+   "repo": "pick-your-ai-skills-github-showcase",
+   "topics": [],
+   "type": "fork",
+   "visibility": "public"
+  },
+  "missing": [
+   "generation:docs/images/banner.png",
+   "record:docs/images/card.svg",
+   "staged:docs/images/banner.png"
   ],
-  "type": "agent-skills",
-  "visibility": "public"
+  "outputs": {
+   "README.md": {
+    "sha256": "b05caa1a1a45a77fb00fb178d06c31b0aaa719d32ed2c03e6eee6ac97779db53"
+   },
+   "assets/examples/account-chart-example-summary.svg": {
+    "sha256": "2d8af7806f44ec0332a638fb2623864a1ac8091e990191a518c4b27302699b66"
+   },
+   "assets/examples/account-chart-example.svg": {
+    "sha256": "1b98ff012887a143cc99ec6136a6a4f5d454393f39d4e08fa35154e61c3be782"
+   },
+   "assets/examples/banner-example.png": {
+    "sha256": "3f2effb2ae35cd418d9a13a7d30012a0a12d4e914977e9c5071deb8c53d52b97"
+   },
+   "assets/examples/card-example.svg": {
+    "sha256": "8f8c11f213337477d57a9d51aefe4ab9e03a171572896ae00e23db0b9569a971"
+   },
+   "docs/images/banner.png": {
+    "sha256": "9aea14a3541e4873d984cd88112dcb62cf71ab286f3e55c18ddc0cc5e5634d8c"
+   },
+   "docs/images/card.svg": {
+    "sha256": "19c51f68471800372ace4f818e5dcae3a3185b27872774fb953922022183ae5e"
+   }
+  },
+  "pending_jobs": false,
+  "scope": "recorded-outputs",
+  "version": 1
  },
  "outputs": {
   "banner.png": {
-   "bytes": 216011,
+   "bytes": 124404,
    "chips": [
     {
      "box": [
       520,
-      241.5,
+      258.5,
       177.3,
       38
      ],
@@ -39,7 +63,7 @@
     {
      "box": [
       709.3,
-      241.5,
+      258.5,
       96.1,
       38
      ],
@@ -50,7 +74,7 @@
     {
      "box": [
       817.4,
-      241.5,
+      258.5,
       91.6,
       38
      ],
@@ -59,28 +83,27 @@
      "text": "Offline"
     }
    ],
-   "fingerprint": "c6b359fa5c2659b908c5b348ec4c365f344766e1fd4f47f387a72816764e47bb",
+   "fingerprint": "67e3e0e109b3a284f46dce5f8836c166b50755c1e9372a5aed272f0c133e7627",
    "icon_source": "repo",
    "px": [
     2560,
     720
    ],
-   "repository_id": 1433830462,
+   "repository_id": 1496942318,
    "scale": 2,
-   "sha256": "ef088e8fe22f3e62ad6b77bfe34fa618f17c1157447452b2139b8897d885d4cd"
-  },
-  "card.svg": {
-   "bytes": 27727,
-   "fingerprint": "c6b359fa5c2659b908c5b348ec4c365f344766e1fd4f47f387a72816764e47bb",
-   "repository_id": 1433830462,
-   "sha256": "c44a9db0388202a334a2cf032cb8d27c562aa3bd4aee726d0351671d36d1b092"
+   "sha256": "9aea14a3541e4873d984cd88112dcb62cf71ab286f3e55c18ddc0cc5e5634d8c",
+   "staged_description": {
+    "live_description_sha256": "a8f5edb2cfe75666bf70ebe5b770164e842dc01334efaf380081dde81624a86c",
+    "sha256": "b7511e2501d6c6a93e11ff609524527c3d07685b8d50ff0a9f5eafa4c05cb2cf",
+    "text": "Generate Pick Your AI GitHub banners, cards, icons and READMEs, with repository checks and metadata plans."
+   }
   }
  },
  "provenance": {
-  "fingerprint": "c6b359fa5c2659b908c5b348ec4c365f344766e1fd4f47f387a72816764e47bb",
-  "first_run_at": "2026-11-18T21:14:16Z",
-  "last_changed_at": "2026-11-18T22:29:42Z",
-  "last_run_at": "2026-11-18T22:29:42Z",
+  "fingerprint": "c9031282afbc9cd21e09d644b4a0a52215583dd6e3a8c708ff060e103d7457e3",
+  "first_run_at": "2026-12-18T02:04:40Z",
+  "last_changed_at": "2026-12-18T02:10:44Z",
+  "last_run_at": "2026-12-18T02:10:44Z",
   "publisher": "CompleteTech LLC",
   "run_count": 2,
   "skill": "github-showcase-skill",
@@ -89,11 +112,15 @@
   "standard": "ct-std-v1",
   "surfaces": [
    "README.md",
-   "banner.png",
-   "card.svg"
+   "assets/examples/account-chart-example-summary.svg",
+   "assets/examples/account-chart-example.svg",
+   "assets/examples/banner-example.png",
+   "assets/examples/card-example.svg",
+   "docs/images/banner.png",
+   "docs/images/card.svg"
   ],
   "target": {
-   "id": "CompleteTech-Skills/github-showcase-skill",
+   "id": "Pick-Your-AI/pick-your-ai-skills-github-showcase",
    "kind": "repo"
   }
  },

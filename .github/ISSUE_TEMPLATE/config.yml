@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Read the onboarding guide
-    url: https://github.com/CompleteTech-Skills/github-showcase-skill/blob/main/ONBOARDING.md
+    url: https://github.com/Pick-Your-AI/pick-your-ai-skills-github-showcase/blob/main/ONBOARDING.md
     about: Setup and usage questions are usually answered in the onboarding guide. Never report a vulnerability in a public issue.
+  - name: Pick Your AI Brand Kit
+    url: https://github.com/Pick-Your-AI/pick-your-ai-brand-kit
+    about: Authoritative Pick Your AI colours, typography, logos, voice, and brand-check CI.
