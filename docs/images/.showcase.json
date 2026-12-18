@@ -1,22 +1,29 @@
 {
+ "config_sha256": "300b5450ece5975a6c6b35a7550fd3e8921fad5cd5d31a727fdd69af2f4db4e1",
  "evidence": {
   "config_sha256": "300b5450ece5975a6c6b35a7550fd3e8921fad5cd5d31a727fdd69af2f4db4e1",
   "inputs": {
-   "description": "Generate CompleteTech LLC GitHub banners, cards, icons and READMEs, with repository checks and metadata plans.",
+   "description": "Generate Pick Your AI GitHub banners, cards, icons and READMEs, with repository checks and metadata plans.",
    "icon_sha256": "74cea52174d214be6bd70eb364d84eca7857f0c170b14e0aae1f4a16cb957a5d",
    "language": "Python",
    "license": "MIT",
    "override_sha256": "d7a20729fa1292ce01f88238514f832da369d983d551feb58786423472876d82",
    "owner": "Pick-Your-AI",
    "repo": "pick-your-ai-skills-github-showcase",
-   "topics": [],
+   "topics": [
+    "agent-skills",
+    "claude-skill",
+    "codex-skill",
+    "github",
+    "pick-your-ai",
+    "python",
+    "svg"
+   ],
    "type": "fork",
    "visibility": "public"
   },
   "missing": [
-   "generation:docs/images/banner.png",
-   "record:docs/images/card.svg",
-   "staged:docs/images/banner.png"
+   "record:docs/images/card.svg"
   ],
   "outputs": {
    "README.md": {
@@ -44,6 +51,27 @@
   "pending_jobs": false,
   "scope": "recorded-outputs",
   "version": 1
+ },
+ "fingerprint": "ebcde5a4f7205e6b149edd298c472b08a5870af994bab6681c3bf5eebca6c377",
+ "inputs": {
+  "description": "Generate Pick Your AI GitHub banners, cards, icons and READMEs, with repository checks and metadata plans.",
+  "icon_sha256": "74cea52174d214be6bd70eb364d84eca7857f0c170b14e0aae1f4a16cb957a5d",
+  "language": "Python",
+  "license": "MIT",
+  "override_sha256": "d7a20729fa1292ce01f88238514f832da369d983d551feb58786423472876d82",
+  "owner": "Pick-Your-AI",
+  "repo": "pick-your-ai-skills-github-showcase",
+  "topics": [
+   "agent-skills",
+   "claude-skill",
+   "codex-skill",
+   "github",
+   "pick-your-ai",
+   "python",
+   "svg"
+  ],
+  "type": "fork",
+  "visibility": "public"
  },
  "outputs": {
   "banner.png": {
@@ -83,7 +111,7 @@
      "text": "Offline"
     }
    ],
-   "fingerprint": "67e3e0e109b3a284f46dce5f8836c166b50755c1e9372a5aed272f0c133e7627",
+   "fingerprint": "ebcde5a4f7205e6b149edd298c472b08a5870af994bab6681c3bf5eebca6c377",
    "icon_source": "repo",
    "px": [
     2560,
@@ -91,21 +119,16 @@
    ],
    "repository_id": 1496942318,
    "scale": 2,
-   "sha256": "9aea14a3541e4873d984cd88112dcb62cf71ab286f3e55c18ddc0cc5e5634d8c",
-   "staged_description": {
-    "live_description_sha256": "a8f5edb2cfe75666bf70ebe5b770164e842dc01334efaf380081dde81624a86c",
-    "sha256": "b7511e2501d6c6a93e11ff609524527c3d07685b8d50ff0a9f5eafa4c05cb2cf",
-    "text": "Generate Pick Your AI GitHub banners, cards, icons and READMEs, with repository checks and metadata plans."
-   }
+   "sha256": "9aea14a3541e4873d984cd88112dcb62cf71ab286f3e55c18ddc0cc5e5634d8c"
   }
  },
  "provenance": {
-  "fingerprint": "c9031282afbc9cd21e09d644b4a0a52215583dd6e3a8c708ff060e103d7457e3",
+  "fingerprint": "ebcde5a4f7205e6b149edd298c472b08a5870af994bab6681c3bf5eebca6c377",
   "first_run_at": "2026-12-18T02:04:40Z",
-  "last_changed_at": "2026-12-18T02:10:44Z",
-  "last_run_at": "2026-12-18T02:10:44Z",
+  "last_changed_at": "2026-12-18T20:26:08Z",
+  "last_run_at": "2026-12-18T20:26:08Z",
   "publisher": "CompleteTech LLC",
-  "run_count": 2,
+  "run_count": 3,
   "skill": "github-showcase-skill",
   "skill_url": "https://github.com/CompleteTech-Skills/github-showcase-skill",
   "skill_version": "1.0.0",

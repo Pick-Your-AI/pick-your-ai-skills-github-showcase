@@ -157,7 +157,8 @@ def test_footer_check_online_cli(tmp_path, monkeypatch, brand):
     readme.write_text("# X\n\n## License\n\nMIT.\n\n" + footer.block(brand) + "\n", encoding="utf-8")
     monkeypatch.setattr(footer, "_head", lambda url, timeout=20.0: 404)
     monkeypatch.setattr(footer.online, "__defaults__", (footer._head,))
-    args = cli.parser().parse_args(["footer", "--check", str(readme), "--online"])
+    meta = ROOT / "examples" / "meta" / "northwind-support-triage-agent.json"
+    args = cli.parser().parse_args(["--meta", str(meta), "--no-repo-dir", "footer", "--check", str(readme), "--online"])
     args.format = "json"
     out, code = cli.cmd_footer(args)
     assert code == 1 and out["result"] == "fail:offline" and "footer-urls-offline" in out["logs"]
