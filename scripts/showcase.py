@@ -65,6 +65,20 @@ def _origin_slug(rd: Path) -> str | None:
     return f"{m['owner']}/{m['repo']}" if m.get("owner") and m.get("repo") else None
 
 
+def _checkout_root(path: Path) -> Path | None:
+    """Nearest git checkout root containing `path` (regular repo or worktree), else None."""
+    try:
+        cur = path.resolve()
+    except OSError:
+        return None
+    if not cur.is_dir():
+        cur = cur.parent
+    for candidate in (cur, *cur.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
 def _same_slug(args, a: str, b: str) -> bool:
     """Two OWNER/REPO slugs name the same repository: the owners through the shared org resolver (any case, any former
     login, CQ-03), the names case-insensitively. A genuinely different repository never matches."""
@@ -503,10 +517,20 @@ def cmd_footer(args):
     # Use the same repository applicability as doctor, including fork status.
     # An explicit --org remains useful for raw markup without a checkout.
     ctx = None
-    if args.meta or args.repo_dir is not None or (args.check and not args.org and _origin_slug(Path("."))):
+    inferred_root = None
+    if not args.meta and args.repo_dir is None and not args.no_repo_dir and args.check and not args.org:
+        root = _checkout_root(Path(args.check))
+        if root is not None and _origin_slug(root):
+            inferred_root = root
+    if args.meta or args.repo_dir is not None or inferred_root is not None:
         # Applicability needs no renderable family identity. The coverage context
         # keeps pending identity read-only; the scoped consent gate still runs below.
-        ctx = context(args, b, for_coverage=True)
+        ctx_args = (
+            args
+            if inferred_root is None
+            else argparse.Namespace(**{**vars(args), "repo_dir": str(inferred_root), "_rd_checked": None})
+        )
+        ctx = context(ctx_args, b, for_coverage=True)
         if args.org and not b.resolver().same(args.org, ctx.owner):
             raise ShowcaseError("--org does not match the repository metadata", log="usage")
         b.check_owner(ctx.owner, repo=ctx.repo)

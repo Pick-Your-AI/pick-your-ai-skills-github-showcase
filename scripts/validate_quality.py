@@ -360,13 +360,37 @@ def gate_privacy() -> None:
     print("privacy ok")
 
 
+def _dogfood_repo_flags(meta: Path, root: Path = ROOT) -> tuple[str, ...]:
+    """Use `--repo-dir` when `root` matches `meta` (or has no GitHub origin), and
+    `--no-repo-dir` when validating the dogfood README inside a fork checkout."""
+    if (root / ".git").exists():
+        scripts_dir = str(root / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from ctshowcase.config import load_brand
+        from ctshowcase.meta import from_repo_dir, load_file
+
+        have = from_repo_dir(root)
+        have_owner, have_repo = have.get("owner") or "", have.get("repo") or ""
+        if have_owner and have_repo:
+            want = load_file(str(meta))
+            want_owner, want_repo = want.get("owner") or "", want.get("repo") or ""
+            same_owner = have_owner.lower() == want_owner.lower() or load_brand(prefer_lock=True).resolver().same(
+                want_owner, have_owner
+            )
+            if have_repo.lower() != want_repo.lower() or not same_owner:
+                return ("--meta", str(meta), "--no-repo-dir")
+    return ("--meta", str(meta), "--repo-dir", str(root))
+
+
 def gate_dogfood_readme() -> None:
     meta = ROOT / "examples" / "meta" / "github-showcase-skill.json"
-    p = showcase("--meta", str(meta), "--repo-dir", str(ROOT), "lint", "readme", str(ROOT / "README.md"), check=False)
+    repo_flags = _dogfood_repo_flags(meta)
+    p = showcase(*repo_flags, "lint", "readme", str(ROOT / "README.md"), check=False)
     print(p.stdout.strip())
     if p.returncode:
         raise RuntimeError("README.md fails lint readme")
-    showcase("footer", "--check", str(ROOT / "README.md"))
+    showcase(*repo_flags, "footer", "--check", str(ROOT / "README.md"))
     print("dogfood README ok")
 
 
