@@ -38,6 +38,12 @@
   "mark_dark": "assets/brand/mark-dark.png",
   "mark_light": "assets/brand/mark-light.png"
  },
+ "brand_kit": {
+  "logo_checksums": "assets/brand-kit/logo/checksums.txt",
+  "tag": "v1.0.1",
+  "tokens": "assets/brand-kit/tokens/tokens.flat.json",
+  "version": "1.0.1"
+ },
  "brand_strings": {
   "company": "CompleteTech LLC",
   "demo_client": "Northwind Trading Co.",
@@ -401,11 +407,11 @@
    }
   },
   "pickyourai": {
-   "badge_accent": "115E59",
-   "badge_brand": "0F766E",
+   "badge_accent": "kit:palette.teal.800",
+   "badge_brand": "kit:palette.teal.700",
    "canvas": {
-    "color": "#042F2E",
-    "grid": "#14B8A6",
+    "color": "kit:palette.teal.950",
+    "grid": "kit:palette.teal.500",
     "grid_opacity": 0.07,
     "kind": "flat-grid"
    },
@@ -413,46 +419,46 @@
    "eyebrow_case": "upper",
    "measured": false,
    "tokens": {
-    "accent": "#14B8A6",
-    "accent_deep": "#115E59",
-    "accent_mid": "#14B8A6",
+    "accent": "kit:palette.teal.500",
+    "accent_deep": "kit:palette.teal.800",
+    "accent_mid": "kit:palette.teal.500",
     "bar": {
-     "from": "#115E59",
+     "from": "kit:palette.teal.800",
      "height": 6,
-     "to": "#14B8A6"
+     "to": "kit:palette.teal.500"
     },
-    "body": "#CCFBF1",
-    "card_edge": "#CCFBF1",
-    "card_fill": "#F0FDFA",
-    "card_ink": "#042F2E",
+    "body": "kit:palette.teal.100",
+    "card_edge": "kit:palette.teal.100",
+    "card_fill": "kit:palette.teal.50",
+    "card_ink": "kit:palette.teal.950",
     "card_shadow": {
      "blur": 12,
-     "color": "#000000",
+     "color": "kit:palette.base.black",
      "dx": 6,
      "dy": 8,
      "opacity": 0.35
     },
     "chip_attr": {
-     "bg": "#115E59",
-     "fg": "#F0FDFA"
+     "bg": "kit:palette.teal.800",
+     "fg": "kit:palette.teal.50"
     },
     "chip_key": {
-     "bg": "#FBBF24",
-     "fg": "#042F2E"
+     "bg": "kit:palette.amber.400",
+     "fg": "kit:palette.teal.950"
     },
     "edge": {
-     "color": "#14B8A6",
+     "color": "kit:palette.teal.500",
      "opacity": 0.28
     },
-    "eyebrow": "#5EEAD4",
-    "gold_trace": "#FBBF24",
-    "icon_ink": "#0F766E",
-    "icon_spark": "#B45309",
-    "ink": "#042F2E",
+    "eyebrow": "kit:palette.teal.300",
+    "gold_trace": "kit:palette.amber.400",
+    "icon_ink": "kit:palette.teal.700",
+    "icon_spark": "kit:palette.amber.700",
+    "ink": "kit:palette.teal.950",
     "muted": "#99F6E4",
-    "plate_low": "#042F2E",
-    "subtitle": "#CCFBF1",
-    "title": "#F0FDFA"
+    "plate_low": "kit:palette.teal.950",
+    "subtitle": "kit:palette.teal.100",
+    "title": "kit:palette.teal.50"
    }
   },
   "romgenie": {
@@ -1004,7 +1010,7 @@
    "footer": false,
    "former_slugs": [],
    "hub_url": "https://pickyour.ai",
-   "mark": "assets/orgs/Pick-Your-AI/mark.png",
+   "mark": "assets/brand-kit/logo/png/mark-512.png",
    "nav_name": "Pick Your AI",
    "tier": "T3"
   },
