@@ -386,6 +386,9 @@ def _dogfood_repo_flags(meta: Path, root: Path = ROOT) -> tuple[str, ...]:
 def gate_dogfood_readme() -> None:
     meta = ROOT / "examples" / "meta" / "github-showcase-skill.json"
     repo_flags = _dogfood_repo_flags(meta)
+    if "--no-repo-dir" in repo_flags:
+        print("dogfood README skipped: checkout differs from examples/meta/github-showcase-skill.json")
+        return
     p = showcase(*repo_flags, "lint", "readme", str(ROOT / "README.md"), check=False)
     print(p.stdout.strip())
     if p.returncode:
