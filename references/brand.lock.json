@@ -437,7 +437,7 @@
      "fg": "#F0FDFA"
     },
     "chip_key": {
-     "bg": "#FBBF24",
+     "bg": "#5EEAD4",
      "fg": "#042F2E"
     },
     "edge": {
@@ -445,11 +445,11 @@
      "opacity": 0.28
     },
     "eyebrow": "#5EEAD4",
-    "gold_trace": "#FBBF24",
+    "gold_trace": "#14B8A6",
     "icon_ink": "#0F766E",
     "icon_spark": "#B45309",
     "ink": "#042F2E",
-    "muted": "#99F6E4",
+    "muted": "#5EEAD4",
     "plate_low": "#042F2E",
     "subtitle": "#CCFBF1",
     "title": "#F0FDFA"

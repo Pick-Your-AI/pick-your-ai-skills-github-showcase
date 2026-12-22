@@ -328,18 +328,18 @@ families:
       title: "#F0FDFA"
       subtitle: "#CCFBF1"
       body: "#CCFBF1"
-      muted: "#99F6E4"
+      muted: "#5EEAD4"               # teal.300 (brand-kit v1.0.1); replaces off-palette #99F6E4 (teal.200)
       ink: "#042F2E"
       plate_low: "#042F2E"
       card_fill: "#F0FDFA"           # light icon card, as CompleteTech: the icon prompt and QA assume dark ink on a light plate
       card_ink: "#042F2E"
       card_edge: "#CCFBF1"
       card_shadow: {dx: 6, dy: 8, blur: 12, color: "#000000", opacity: 0.35}
-      chip_key: {bg: "#FBBF24", fg: "#042F2E"}
+      chip_key: {bg: "#5EEAD4", fg: "#042F2E"}   # single-amber (.github#54): amber stays exclusively on the logo/icon spark
       chip_attr: {bg: "#115E59", fg: "#F0FDFA"}
       bar: {from: "#115E59", to: "#14B8A6", height: 6}
       edge: {color: "#14B8A6", opacity: 0.28}
-      gold_trace: "#FBBF24"
+      gold_trace: "#14B8A6"          # single-amber (.github#54): teal trace keeps icon spark as the sole amber element
       accent: "#14B8A6"
       accent_mid: "#14B8A6"
       accent_deep: "#115E59"

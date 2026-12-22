@@ -13,7 +13,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 SOCIAL_PREVIEW = ROOT / "assets" / "social-preview.png"
-SOCIAL_PREVIEW_SHA256 = "5d318b92b04518de4a86af0429ef864a97390f6e4cc245a9d7cf78b18a433152"
+SOCIAL_PREVIEW_SHA256 = "392a4e33fc64acc9431b2c1fb008ac98d6b2fcdab2f233cd68876bd497ba6b88"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 ISSUE_TEMPLATE_DIR = ROOT / ".github" / "ISSUE_TEMPLATE"

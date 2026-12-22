@@ -1,48 +1,51 @@
 <!-- showcase:banner:start -->
 <p align="center">
-  <img src="docs/images/banner.png" alt="github-showcase-skill by CompleteTech LLC" width="100%">
+  <img src="docs/images/banner.png" alt="pick-your-ai-skills-github-showcase by Pick Your AI" width="100%">
 </p>
 <!-- showcase:banner:end -->
 
 <!-- showcase:nav:start -->
-**CompleteTech LLC Skills** · [Start here](ONBOARDING.md) · [Agent instructions](SKILL.md) · [Skill library](https://github.com/CompleteTech-Skills/agentic-services-orchestrator-skill/blob/main/references/skill-family.md) · [Contributing](CONTRIBUTING.md)
+**Pick Your AI** · [Start here](ONBOARDING.md) · [Agent instructions](SKILL.md) · [Brand kit](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit) · [Contributing](CONTRIBUTING.md) · Upstream: [CompleteTech LLC Skills](https://github.com/CompleteTech-Skills/github-showcase-skill)
 <!-- showcase:nav:end -->
 
 <div align="center">
 
-# GitHub Showcase Skill
+# Pick Your AI — GitHub Showcase Skill
 
 <!-- showcase:badges:start -->
-![Language Python](https://img.shields.io/badge/language-Python-1E3A8A)
-![Agent skill](https://img.shields.io/badge/agent%20skill-Claude%20%7C%20Codex-005ADD)
-![License MIT](https://img.shields.io/badge/license-MIT-64748B)
-[![Tests](https://github.com/CompleteTech-Skills/github-showcase-skill/actions/workflows/test-portability.yml/badge.svg)](https://github.com/CompleteTech-Skills/github-showcase-skill/actions/workflows/test-portability.yml)
+![Language Python](https://img.shields.io/badge/language-Python-115E59)
+![Agent skill](https://img.shields.io/badge/agent%20skill-Claude%20%7C%20Codex-0F766E)
+![License MIT](https://img.shields.io/badge/license-MIT-115E59)
+[![Tests](https://github.com/Pick-Your-AI/pick-your-ai-skills-github-showcase/actions/workflows/test-portability.yml/badge.svg)](https://github.com/Pick-Your-AI/pick-your-ai-skills-github-showcase/actions/workflows/test-portability.yml)
 <!-- showcase:badges:end -->
 
 <!-- showcase:tagline:start -->
-**Generate CompleteTech LLC GitHub banners, cards, icons and READMEs, with repository checks and metadata plans.**
+**Generate Pick Your AI GitHub banners, cards, icons and READMEs, with repository checks and metadata plans.**
 <!-- showcase:tagline:end -->
 
 </div>
 
 ---
 
-A CompleteTech LLC Claude and Codex skill that makes every repository in the CompleteTech GitHub estate look like part of one collection, and keeps it that way. It typesets the README hero banner, the repo card and the profile art from real metadata, and it checks descriptions, topics, labels and READMEs against the estate standard before anything is written.
+> [!NOTE]
+> **Pick Your AI fork of [`CompleteTech-Skills/github-showcase-skill`](https://github.com/CompleteTech-Skills/github-showcase-skill)** (MIT). Pick Your AI is a volunteer project that is being set up as a non-profit. Authoritative Pick Your AI colours, typography, logos, voice, and `brand-check` rules live in [`Pick-Your-AI/pick-your-ai-brand-kit`](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit).
+
+A Claude and Codex skill maintained for **Pick Your AI** that generates deterministic README hero banners, repository cards, icons, and social previews, and checks descriptions, topics, labels, links, images, and READMEs before anything is written to GitHub.
 
 ## About
 
-Part of the CompleteTech LLC skill library. This skill packages the CompleteTech GitHub estate standard (`ct-std-v1`) and its generators, so any agent can bring a repository, README, org profile or profile page to the standard with one CLI, and new repositories stay there through the composite Action that `completetech-repo-template` calls.
+Maintained in the `Pick-Your-AI` organization as a fork of upstream `CompleteTech-Skills/github-showcase-skill` (MIT). This skill packages the deterministic showcase renderer and repository audit CLI (`scripts/showcase.py`) alongside the `pickyourai` single-amber brand family aligned with [`Pick-Your-AI/pick-your-ai-brand-kit`](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit) (`footer: false`, T3 co-owner sign-off enforced via `--allow-t3 --t3-signoff-file`). Upstream multi-org engine support, contract validators, and synthetic Northwind Trading Co. fixtures are preserved for full test parity.
 
 ## OpenClaw / ClawHub Metadata
 
 - Skill key: `github-showcase-skill`
-- Homepage: https://github.com/CompleteTech-Skills/github-showcase-skill
-- README: https://github.com/CompleteTech-Skills/github-showcase-skill#readme
+- Pick Your AI repository: https://github.com/Pick-Your-AI/pick-your-ai-skills-github-showcase
+- Upstream package homepage: https://github.com/CompleteTech-Skills/github-showcase-skill
 - Runtime binaries: `python3`
 - Python packages: `fonttools==4.67.0`, `uharfbuzz==0.57.0`, `pillow==13.0.0`, `pyyaml==6.0.3`
-- Intended registry/discovery tags: `latest`, `completetech`, `claude-skill`, `codex-skill`, `agentic-ai`, `agent-skills`, `python`
+- Intended registry/discovery tags: `latest`, `pick-your-ai`, `claude-skill`, `codex-skill`, `agent-skills`, `github`, `svg`, `python`
 - License: repository code, templates, and documentation use MIT; the repository is prepared for ClawHub publishing, not yet published (see `CLAW_HUB_PUBLISHING.md`).
-- Brand assets: CompleteTech LLC names, logos, seals, and brand assets are reserved; see `BRAND_ASSETS.md`.
+- Brand assets: Pick Your AI and upstream CompleteTech LLC names, logos, and brand assets are reserved separately; see `BRAND_ASSETS.md`.
 
 ## Workflow Diagram
 
@@ -71,62 +74,67 @@ flowchart LR
 
 ## What It Does
 
-- Generates the README hero banner in the golden php2shell-check layout: navy grid canvas, a card holding the repository's icon (or the org's Neon Night mark), a sky-blue company and category eyebrow, the slug in monospace, a one-line subtitle, two to four gold and blue fact chips, and a bottom accent bar.
-- Generates the 1280×640 social preview and the 1600×400 org banner in the same design.
-- Generates repo cards, org tiles and the animated profile intro as GitHub-safe SVGs, with every glyph outlined to paths and one dark design on both GitHub themes.
-- Checks descriptions, topics, labels and READMEs against the closed rules of the standard, proposes the smallest passing change as diffs, `gh` commands and change records, and reports one definition-of-done row per repository.
-- Renders org profile READMEs from the estate registry's public slice (leak-checked), and plans org About fields, pins and star lists, labels and `.github` health files, with an O-check row per org.
-- Captures, lints and copies GitHub Projects boards from the estate template in two stages (structure only, nothing deleted), writes the board README, and plans the private cross-org Estate board.
-- Snapshots the CompleteTech Enterprise read-only, checks it (E1–E14, the romgenie seat), and plans the approved profile and domain changes.
-- Maps one account as a tree: its own repositories, each enterprise it owns or belongs to, each organization and every public repository of each, as a themed Mermaid source, a dark SVG and an HD PNG in the estate design, plus a Markdown block that links every repository. Private and internal repositories are counted, never named, and excluded, T3, HOLD and exposure-flagged owners and repositories follow the estate gates.
-- Checks repository content: relative links and anchors, the language bar, Actions health and merge side effects, README images, the About sidebar, repository icons and the social preview.
-- Keeps repositories current: README scaffolds that never drop a line and end with the CompleteTech LLC footer, plus a composite GitHub Action that regenerates the banner and card when the description, topics, type or icon change, and writes description and topic proposals to the run summary.
+- Generates Pick Your AI README hero banners (`2560×720` PNG) in the `pickyourai` single-amber dark layout: deep teal `#042F2E` grid canvas, light `#F0FDFA` icon card holding the repository's Option A icon (or organization mark fallback), mint eyebrow, monospace slug, one-line subtitle, teal fact chips, and bottom teal accent bar (`footer: false`).
+- Generates `1280×640` social previews, `1600×400` organization banners, `400×160` repository cards (`docs/images/card.svg`), organization tiles, and profile intros as GitHub-safe outlined SVGs with one dark design on both GitHub themes — verified against `pick-your-ai-brand-kit/scripts/brand_check.py`.
+- Generates Option A repository icon prompts, normalizes and QAs icon candidates (`--strict --min-contrast 4.5 --ocr`), and renders dark and light GitHub review contact sheets (including G4 cross-surface proofs).
+- Checks descriptions, topics, labels, relative links and anchors, language bars, Actions health and merge side effects, README images, and About sidebars against closed deterministic rules, proposing the smallest passing change as diffs, `gh` command lines, change records, and `scripts/writer.py` jobs, and reporting one definition-of-done row per repository.
+- Renders org profile READMEs from the public slice (leak-checked via `lint public-leak`), and plans org About fields, pins and star lists, labels, and `.github` health files, with an O-check row per org.
+- Captures, normalizes, lints, and copies GitHub Projects boards from templates in two stages (structure only, nothing deleted), writes board READMEs, and plans cross-org boards.
+- Snapshots GitHub Enterprise accounts read-only (E1–E14 checks) and maps one account as a tree (personal repos, enterprises, organizations, and public repositories as Mermaid source, dark SVG, HD PNG, and Markdown summary; private and internal repos are counted, never named, and T3/HOLD/excluded gates apply).
+- Keeps repositories current with additive README scaffolds that never drop a line (`readme-shrink` guard) and a composite GitHub Action (`action.yml`) that refreshes banners, cards, and README headers when descriptions, topics, type, or icons change.
 
 ## Contents
 
-- `SKILL.md` - agent instructions: when to use the skill, the workflow, every command, and the decisions that override the standard.
-- `scripts/showcase.py` - the single CLI entry point for every generator, check and plan, including the `org`, `project`, `enterprise` and `content` command groups.
-- `scripts/ctshowcase/` - the implementation package: typesetting, the SVG and PNG scene backends, generators, linters and checks.
-- `action.yml` - the composite GitHub Action used by `completetech-repo-template` and by this repository's own Showcase workflow.
-- `references/` - the standard in condensed form, the user decisions, `brand.yaml` (the single place for brand data) and the machine-readable rule files in `references/standard/`; `enterprise.yaml` and `references/enterprise/` hold the enterprise module's desired state and its read-only GraphQL queries.
-- `assets/brand/`, `assets/orgs/`, `assets/fonts/` - brand masters, organization marks and the OFL fonts the generators place and outline.
-- `examples/` - synthetic Northwind Trading Co. metadata, fixture checkouts, an example per-repository override file, a synthetic estate registry for the `org` commands (`examples/estate/`), a synthetic account snapshot for `account-chart` (`examples/account-chart/`), and the script that regenerates every committed preview.
-- `requirements.txt` - pinned Python dependencies for typesetting and compositing.
+- `SKILL.md` — agent instructions: when to use the skill, the workflow, every command, and decision overrides.
+- `scripts/showcase.py` — single CLI entry point for every generator, check, and plan (`org`, `project`, `enterprise`, `content`, `account-chart`).
+- `scripts/ctshowcase/` — implementation package: typesetting, SVG/PNG scene backends, generators, linters, provenance, and checks.
+- `action.yml` — composite GitHub Action for automated banner/card/README header refreshes.
+- `references/` — condensed standard, decisions, `brand.yaml` / `brand.lock.json` (with aligned `pickyourai` single-amber tokens), and machine-readable rules in `references/standard/`.
+- `assets/icon.png`, `assets/PROMPTS.md`, `docs/images/` — Pick Your AI repository icon, provenance record, hero banner, and card for this repository.
+- `assets/brand/`, `assets/orgs/`, `assets/fonts/` — upstream multi-org masters/marks kept for engine test parity and bundled SIL OFL fonts (`FONTS.json`).
+- `examples/` — synthetic Northwind Trading Co. metadata, fixture checkouts, synthetic estate registry, account snapshot, and `render_examples.sh`.
+- `requirements.txt` — pinned Python dependencies (`fonttools`, `uharfbuzz`, `pillow`, `pyyaml`).
 
 ## Quick Start
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate          # Ubuntu 24.04 and Homebrew Python refuse a system-wide pip install
+python3 -m venv .venv && . .venv/bin/activate
 python -m pip install -r requirements.txt
+python scripts/showcase.py fonts --check
+python scripts/showcase.py config
+# Offline synthetic fixture demo:
 python3 scripts/showcase.py --meta examples/meta/northwind-support-triage-agent.json --repo-dir examples/repos/northwind-support-triage-agent banner --out output/banner.png
 python3 scripts/showcase.py --meta examples/meta/northwind-support-triage-agent.json --repo-dir examples/repos/northwind-support-triage-agent card --out output/card.svg
-cd ../your-repository && python3 ../github-showcase-skill/scripts/showcase.py --meta meta.json doctor --header
+# On a real Pick Your AI repository (requires private T3 sign-off file):
+cd ../your-pick-your-ai-repo && python3 ../pick-your-ai-skills-github-showcase/scripts/showcase.py --allow-t3 --t3-signoff-file ~/.config/github-showcase/t3-signoffs.yaml --meta meta.json doctor --header
 ```
 
-On a real repository, run the script from inside that repository's checkout (or pass `--repo-dir`): with `--meta`, a checkout whose `origin` is another repository is refused, and default outputs (`docs/images/...`) land in the target checkout, never in the skill. Outputs go only to the `--out` paths you choose; with `--write`, README marker blocks and `docs/images/` in the target checkout. Every GitHub change is printed as a proposal for a reviewed writer (or, used standalone, the user) to approve and apply.
+On a real repository, run `scripts/showcase.py` from inside that repository's checkout (or pass `--repo-dir`): with `--meta`, a checkout whose `origin` belongs to another repository is refused, and default outputs (`docs/images/...`) land in the target checkout, never inside the skill. Every GitHub change is printed as a proposal for a reviewed writer to approve and apply.
 
 ## Commands
 
-Every command runs through `python3 scripts/showcase.py`. All of them are read-only toward GitHub: GitHub changes leave as diffs, `gh` command lines, change records and `scripts/writer.py` jobs for a reviewed writer.
+Every command runs through `python3 scripts/showcase.py`. All commands are read-only toward GitHub: proposed changes leave as diffs, `gh` command lines, change records, and `scripts/writer.py` jobs.
 
 | Command | What it does |
 |---|---|
-| `banner`, `card`, `content social` | Hero banner PNG, repo card SVG and the 1280×640 social preview for one repository |
-| `org-banner`, `org-tile`, `intro` | Org profile banner, org tile and the profile intro |
-| `readme`, `footer` | README scaffold or upgrade (never drops a line) and the CompleteTech LLC footer |
-| `describe`, `topics`, `labels` | Description keep-or-edit, topic merge and the label plan |
-| `lint`, `doctor`, `contact-sheet` | SVG, README, banner, public-leak and prose lint; the definition-of-done row and the estate intake (`doctor --estate`); review sheets on both GitHub themes, including the G4 cross-surface sheet |
-| `new`, `adopt` | Plan a new repository from the template, or bring an existing one into the standard (settings, topics, labels, security baseline), as writer jobs |
-| `meta`, `fingerprint`, `fonts`, `config` | Metadata capture, render fingerprint, font check and brand config validation |
-| `org profile`, `about`, `pins`, `labels`, `health`, `doctor` | Org profile README, About payload, pins and star list, labels, `.github` health files and the O-check row |
-| `project capture-query`, `normalize`, `copy-plan`, `readme`, `lint`, `estate-plan` | GitHub Projects boards from the estate template |
-| `enterprise snapshot-query`, `discover`, `snapshot`, `doctor`, `seat-check`, `diff`, `plan` | The CompleteTech Enterprise, read-only |
-| `content social`, `icon`, `links`, `linguist`, `actions`, `images`, `sidebar` | Repository content checks and the social preview upload job |
-| `account-chart capture-query`, `capture`, `render` | One account's repositories, enterprises and organizations as a Mermaid tree, a dark SVG and an HD PNG |
+| `banner`, `card`, `content social` | Hero banner PNG, repo card SVG, and `1280×640` social preview for one repository |
+| `org-banner`, `org-tile`, `intro` | Org profile banner, org tile, and profile intro |
+| `readme`, `footer` | README scaffold or upgrade (never drops a line) and footer applicability check (`exempt` for `Pick-Your-AI`) |
+| `describe`, `topics`, `labels` | Description keep-or-edit, topic merge, and Rule 0-safe label plan |
+| `lint`, `doctor`, `contact-sheet` | SVG, README, banner, public-leak, and prose lint; definition-of-done row; dark/light GitHub review sheets |
+| `new`, `adopt` | Plan a new repository or bring an existing repository into compliance as writer jobs |
+| `meta`, `fingerprint`, `fonts`, `config` | Metadata capture, render fingerprint, font check, and brand config validation |
+| `org profile`, `about`, `pins`, `labels`, `health`, `doctor` | Org profile README, About payload, pins, labels, `.github` health files, and O-check row |
+| `project capture-query`, `normalize`, `copy-plan`, `readme`, `lint`, `estate-plan` | GitHub Projects board capture, normalization, and lint |
+| `enterprise snapshot-query`, `discover`, `snapshot`, `doctor`, `seat-check`, `diff`, `plan` | Read-only Enterprise snapshot and compliance checks |
+| `content social`, `icon`, `links`, `linguist`, `actions`, `images`, `sidebar` | Repository content checks, icon prompt/normalize/QA, and social preview jobs |
+| `account-chart capture-query`, `capture`, `render` | Account repository map as Mermaid, dark SVG, and HD PNG |
 
-`SKILL.md` documents every option; `references/org.md`, `references/projects.md`, `references/enterprise.md` and `references/content.md` cover the command groups, and `references/account-chart.md` covers the account chart.
+`SKILL.md` documents every option; `references/org.md`, `references/projects.md`, `references/enterprise.md`, `references/content.md`, and `references/account-chart.md` cover each command group.
 
 ## Example
+
+Synthetic multi-org demonstration outputs bundled for offline testing (Northwind Trading Co., no real repository data):
 
 ![Northwind Trading Co. support triage agent hero banner](assets/examples/banner-example.png)
 
@@ -139,15 +147,9 @@ Example files: [Banner](assets/examples/banner-example.png) · [Card](assets/exa
 **Hero banner and repo card: Northwind Trading Co. support triage agent**
 
 - Rendered from the synthetic metadata in `examples/meta/northwind-support-triage-agent.json`; no real repository data.
-- The eyebrow, slug, subtitle and chips are typeset from the description, topics and manifests, never drawn by an image model.
-- The same dark design serves the GitHub light and dark themes.
+- The eyebrow, slug, subtitle, and chips are typeset from the description, topics, and manifests, never drawn by an image model.
+- The same dark design serves both GitHub light and dark themes.
 - The card lints clean against the GitHub-safe SVG rules and stays under its 40 KB budget.
-
-```bash
-python3 scripts/showcase.py --meta examples/meta/northwind-support-triage-agent.json --repo-dir examples/repos/northwind-support-triage-agent banner --out assets/examples/banner-example.png
-python3 scripts/showcase.py --meta examples/meta/northwind-support-triage-agent.json --repo-dir examples/repos/northwind-support-triage-agent card --out assets/examples/card-example.svg --png assets/examples/card-example.png
-bash examples/render_examples.sh   # every committed example, contact sheets and this README's own banner and card
-```
 
 **Account chart: a synthetic Northwind account**
 
@@ -161,11 +163,13 @@ bash examples/render_examples.sh   # every committed example, contact sheets and
 
 - Rendered from the synthetic snapshot in `examples/account-chart/northwind.snapshot.json`: [Mermaid source](assets/examples/account-chart-example.mmd), [SVG](assets/examples/account-chart-example.svg), [HD PNG](assets/examples/account-chart-example.png), the [Markdown block](assets/examples/account-chart-example.md) that links every repository, and the closing [summary SVG](assets/examples/account-chart-example-summary.svg) in the profile intro's design.
 - `account-chart capture` reads the signed-in account with read-only GraphQL queries; private and internal repositories are counted, never named.
-- The chart shows public work by default: organizations without public repositories, the "private work" note, `.github` repositories and forks of repositories outside the account are left out (`--show all-orgs`, `--show private-work`, `--show .github` or `--show external-forks` brings each back), and HOLD organizations stay off unless `--allow-hold`. Pills show the stars of non-fork repositories with more than 10, and the legend gives each language's share of the code.
+- The chart shows public work by default: organizations without public repositories, the "private work" note, `.github` repositories, and external forks are omitted unless requested (`--show all-orgs`, `--show private-work`, `--show .github`, `--show external-forks`), and HOLD organizations stay off unless `--allow-hold`. Pills show stars for non-fork repositories with more than 10 stars, and the legend gives each language's share of the code.
 
 ```bash
-python3 scripts/showcase.py account-chart capture --out account.snapshot.json        # the signed-in account
-python3 scripts/showcase.py account-chart render --snapshot account.snapshot.json --out-dir docs/images
+python3 scripts/showcase.py --meta examples/meta/northwind-support-triage-agent.json --repo-dir examples/repos/northwind-support-triage-agent banner --out assets/examples/banner-example.png
+python3 scripts/showcase.py --meta examples/meta/northwind-support-triage-agent.json --repo-dir examples/repos/northwind-support-triage-agent card --out assets/examples/card-example.svg --png assets/examples/card-example.png
+python3 scripts/showcase.py account-chart capture --out account.snapshot.json
+python3 scripts/showcase.py account-chart render --snapshot account.snapshot.json --out-dir output/chart
 ```
 
 ## Inputs
@@ -174,52 +178,33 @@ python3 scripts/showcase.py account-chart render --snapshot account.snapshot.jso
 |---|---|---|
 | Repository metadata | `--meta FILE`, or `meta --from-gh OWNER/REPO` (read-only GETs) | description, topics, license, language, visibility, labels |
 | Repository checkout | `--repo-dir DIR` | README, manifests, `assets/icon.png`, `.github/showcase.yml` |
-| Per-repository overrides | `.github/showcase.yml` (content only: type, icon, subtitle, chips, category, variant; `for: OWNER/REPO` scopes them (any login of the org, the name in any case)) | banner and card text, README variant |
-| Brand data | `references/brand.yaml` | palettes, fonts, logo paths, eyebrows, footer strings |
+| Per-repository overrides | `.github/showcase.yml` (content only: type, icon, subtitle, chips, category, variant; `for: OWNER/REPO` scopes them) | banner and card text, README variant |
+| Brand data | `references/brand.yaml` | palettes, fonts, logo paths, eyebrows, footer policy |
 
 ## Assets
 
 | Asset | Path | Note |
 |---|---|---|
-| Brand masters | `assets/brand/` | Light logo, current dark logo and the candidate dark master (decision 19); placed unaltered. |
-| Logo pair | `assets/logo.png`, `assets/logo-dark.png` | Byte-identical to the estate brand files. |
-| Organization marks | `assets/orgs/` | Filled as the avatar system lands; used on the banner card until a repository has its own icon. |
-| Fonts | `assets/fonts/` | Poppins, JetBrains Mono, Fraunces, Bricolage Grotesque and Press Start 2P under the SIL Open Font License, with sha256 in `FONTS.json`. |
+| Pick Your AI repository showcase art | `assets/icon.png`, `assets/PROMPTS.md`, `docs/images/banner.png`, `docs/images/card.svg`, `assets/social-preview.png` | Generated for `Pick-Your-AI/pick-your-ai-skills-github-showcase` under the Pick Your AI single-amber palette. |
+| Upstream multi-org masters & contract logo pair | `assets/brand/`, `assets/logo.png`, `assets/logo-dark.png`, `assets/orgs/` | Retained unchanged for upstream multi-org test parity and package contract validation (`scripts/validate_package.py`). |
+| Fonts | `assets/fonts/` | Poppins, JetBrains Mono, Fraunces, Bricolage Grotesque, and Press Start 2P under SIL OFL, verified by `FONTS.json`. |
 
 ## Brand Notes
 
-Precise, factual and quiet: the art carries the brand, the words carry the facts. Every banner chip, subtitle and card line comes from the repository's own description, topics and manifests. Do not invent features, numbers, stars or claims, do not let an image model draw text or marks, and do not crop, recolour or redraw a logo.
+Follow [`Pick-Your-AI/pick-your-ai-brand-kit`](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit) for every Pick Your AI repository: plain, factual, evidence-first copy; write **Pick Your AI** (never `"PickYour.AI"`, `"PickYourAI"`, or `"PYA"`); keep `footer: false` so zero third-party footers appear on Pick Your AI repositories; never invent numbers, stars, or claims; never let an image model draw text or marks; and never crop, recolour, or redraw official logo files.
 
 ## Runtime Permissions
 
-This skill needs local filesystem access only for the documented showcase workflow. It reads the target repository checkout, a metadata JSON file, `references/` and `assets/` (and, for the org, project and content commands, the estate registry and approval files, read only and never copied), then writes only to the selected `--out`, `--png`, `--records`, `--jobs`, `--report` or `--out-dir` paths, or, with `--write`, the README marker blocks and `docs/images/`. It runs `scripts/showcase.py` and does not require credential access, persistence, privilege escalation, or destructive file operations. `meta --from-gh`, `labels --plan`, `adopt` and opt-in `org labels ORG --repos-from-gh` use the GitHub CLI for read-only GETs; no command performs a GitHub write (label plans leave as `gh` argv and writer jobs).
+This skill needs local filesystem access only for the documented showcase workflow. It reads the target repository checkout, a metadata JSON file, `references/`, and `assets/`, then writes only to selected `--out`, `--png`, `--records`, `--jobs`, `--report`, or `--out-dir` paths, or, with `--write`, README marker blocks and `docs/images/`. It runs `scripts/showcase.py` and does not require credential access, persistence, privilege escalation, or destructive file operations. T3 owners (`Pick-Your-AI`) require explicit `--allow-t3 --t3-signoff-file <PATH>` pointing to a private sign-off record outside every git repository.
 
 ## Network Boundary
 
-Generation and checks are local. The only network calls are read-only `gh api` GETs for `meta --from-gh`, `labels --plan`, `adopt` and opt-in `org labels ORG --repos-from-gh` (paginated discovery of the org repositories accessible to the authenticated account, including private repositories, their labels and file trees), read-only GraphQL queries for `enterprise discover`, `enterprise snapshot` and `account-chart capture`, the opt-in link and image checks of `content links --online` and `content images --online`, the pinned font download of `fonts --fetch`, and the two read-only HEAD requests of `footer --check --online`, each only when asked. The skill does not include callbacks or any helper that posts run metadata to an external service. The composite Action pushes only into the repository it runs in.
+Generation and checks are local. The only network calls are read-only `gh api` GETs (`meta --from-gh`, `labels --plan`, `adopt`, opt-in `org labels ORG --repos-from-gh`), read-only GraphQL queries (`enterprise`, `account-chart capture`), opt-in `content links --online` / `content images --online`, `fonts --fetch`, and `footer --check --online`, each only when requested. No command performs a GitHub write; the composite Action pushes only into the repository it runs in.
 
 ## Source
 
-The rules come from the CompleteTech GitHub estate standard `ct-std-v1` and the user decisions that override it (`references/decisions.md`). The banner layout is measured from the php2shell-check README banner; the card and intro build on the estate's outlined-SVG prototypes.
+Forked from [`CompleteTech-Skills/github-showcase-skill`](https://github.com/CompleteTech-Skills/github-showcase-skill) (`ct-std-v1` and `references/decisions.md`), aligned with [`Pick-Your-AI/pick-your-ai-brand-kit`](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit) (`v1.0.1`, Decisions `0001`–`0005`).
 
 ## License
 
-Code, templates, and documentation are licensed under the MIT License. CompleteTech LLC names, logos, seals, and brand assets are reserved and are not licensed for reuse except to identify this project. See `LICENSE` and `BRAND_ASSETS.md`.
-
-<!-- showcase:credit:start -->
-<!-- generated-by: github-showcase-skill v=1.0.0 std=ct-std-v1 -->
-<p align="center"><sub>README styled with <a href="https://github.com/CompleteTech-Skills/github-showcase-skill">github-showcase-skill</a> by CompleteTech LLC · <a href="https://github.com/CompleteTech-Skills/github-showcase-skill#quick-start">Get the skill</a></sub></p>
-<!-- showcase:credit:end -->
-
-<!-- showcase:footer:start -->
-<p align="center">
-  <a href="https://www.complete.tech">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo-dark.png">
-      <img src="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo.png" alt="CompleteTech LLC" width="200">
-    </picture>
-  </a>
-  <br>
-  Built by <a href="https://www.complete.tech">CompleteTech LLC</a> · Innovation at Every Integration
-</p>
-<!-- showcase:footer:end -->
+Code, templates, and documentation are licensed under the [MIT License](LICENSE). Pick Your AI's name, mark, and lockups are reserved under [`Pick-Your-AI/pick-your-ai-brand-kit/logo/README.md`](https://github.com/Pick-Your-AI/pick-your-ai-brand-kit/blob/main/logo/README.md#use-of-the-name-and-logo); upstream CompleteTech LLC names, logos, seals, and brand assets retained for multi-org test parity remain reserved by CompleteTech LLC. See [`BRAND_ASSETS.md`](BRAND_ASSETS.md).
