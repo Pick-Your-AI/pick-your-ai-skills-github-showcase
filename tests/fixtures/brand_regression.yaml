@@ -1,0 +1,49 @@
+# Data for the decision-independent brand regression checks of Pick-Your-AI/.github#111:
+#   tests/test_brand_name_spelling.py  (the name is written "Pick Your AI")
+#   tests/test_image_provenance.py     (every shipped image has a provenance block in assets/PROMPTS.md)
+# Every exception carries a reason. Change an entry only in the same commit as the file it covers.
+
+name_spelling:
+  # Brand kit v1.0.1 name-and-usage.md: "Pick Your AI" in prose, `Pick-Your-AI` for the organization only,
+  # `pickyour.ai` only as a domain. The run-together forms (any capitalisation, with or without the dot before
+  # "AI") are retired. The tests build the retired spellings at run time, so they appear in no tracked file.
+  # Exact lowercase tokens that are not the name and stay allowed:
+  allowed_tokens:
+    - token: pickyourai
+      reason: "Machine key of the brand family in references/brand.yaml (`families.pickyourai` and the org rows' `family` value), not display text."
+    - token: pickyour.ai
+      reason: The domain (kit name-and-usage.md, "The domain"), used in links such as https://pickyour.ai.
+  # Tracked paths that may contain a retired form (none today). Add a path only with a reason.
+  ignore_paths: []
+
+image_provenance:
+  prompts: assets/PROMPTS.md
+  # Images in these folders need a `## <path>` block in assets/PROMPTS.md unless listed below.
+  folders: [assets, docs/images]
+  suffixes: [.png, .jpg, .jpeg, .gif, .webp, .avif, .svg, .ico, .bmp, .tif, .tiff]
+  # A block that records an image-model call (it has a Tool, Tool and model, Seed, Prompt, Reference images,
+  # Images requested or Candidates field, per references/art-direction.md "Provenance record") must name this
+  # generator in its Tool field. Every other block must name the `showcase.py` command that rendered the image.
+  image_model_tool: Codex
+  # Not Pick Your AI images, so no PROMPTS.md block is required. Patterns use fnmatch; `*` also crosses `/`.
+  # Source: the brand touchpoint inventory in .github#107 (issuecomment-7818308902), "Assets".
+  reserved:
+    - pattern: assets/brand/*
+      reason: Reserved CompleteTech LLC brand masters (BRAND_ASSETS.md; sha256 in assets/brand/README.md), kept for the CompleteTech families.
+    - pattern: assets/logo.png
+      reason: Reserved CompleteTech LLC logo pair, pinned by doctor rule R9 and validate_quality.py LOGO_SHA256.
+    - pattern: assets/logo-dark.png
+      reason: Reserved CompleteTech LLC logo pair, pinned by doctor rule R9 and validate_quality.py LOGO_SHA256.
+    - pattern: assets/orgs/CompleteTech*/mark.png
+      reason: Reserved CompleteTech "Neon Night" organization avatars (BRAND_ASSETS.md, assets/orgs/README.md).
+    - pattern: assets/examples/*
+      reason: Example renders for CompleteTech, Northwind and other families, kept as examples (#107 inventory).
+    - pattern: assets/brand-kit/*
+      reason: Vendored, unmodified Pick Your AI brand-kit files. Their provenance is the kit release and its logo/checksums.txt (pinned by the kit-pin test of .github#108), not an image-generation record.
+  # Known gaps recorded by the #107 audit. Each entry is pinned to the file's current sha256: once the file is
+  # replaced (or removed), the entry stops applying and fails as stale, so the replacement needs its own block
+  # or a reserved entry.
+  pending:
+    - path: assets/orgs/Pick-Your-AI/mark.png
+      sha256: ffb75217b7e2fdc9bbda77bf695d053264f6a4102e3aa7ef05417ecfdc33ad15
+      reason: Pre-rebrand mark with no provenance record; it matches no kit checksum (.github#107 audit). .github#108 replaces it with an unmodified kit logo file.
