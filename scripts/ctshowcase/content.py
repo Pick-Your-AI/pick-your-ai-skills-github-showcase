@@ -20,9 +20,11 @@ import difflib
 import hashlib
 import html
 import io
+import ipaddress
 import json
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -498,8 +500,173 @@ GITHUB_RESERVED = {"orgs", "settings", "topics", "sponsors", "marketplace", "app
 OK_STATUS, BROKEN = "ok", "broken"
 
 
+MAX_REDIRECTS = 5
+_NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")
+_NAT64_LOCAL = ipaddress.IPv6Network("64:ff9b:1::/48")
+_IPV4_COMPAT = ipaddress.IPv6Network("::/96")
+_IPV4_TRANSLATED = ipaddress.IPv6Network("::ffff:0:0:0/96")
+_IPV4_ALT_RE = re.compile(r"^[0-9a-fA-FxX.]+$")
+
+
+def _is_private_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local
+            or ip.is_multicast or ip.is_reserved or ip.is_unspecified):
+        return True
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None and _is_private_ip(ip.ipv4_mapped):
+            return True
+        if ip.sixtofour is not None and _is_private_ip(ip.sixtofour):
+            return True
+        if ip.teredo is not None and any(_is_private_ip(addr) for addr in ip.teredo):
+            return True
+        if ip in _NAT64_LOCAL:
+            return True
+        if ip in _NAT64_WELL_KNOWN or ip in _IPV4_COMPAT or ip in _IPV4_TRANSLATED:
+            return _is_private_ip(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+    return False
+
+
+def _parse_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    raw = (host or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("[") and raw.endswith("]"):
+        raw = raw[1:-1]
+    raw = raw.split("%", 1)[0].rstrip(".")
+    if not raw:
+        return None
+    try:
+        return ipaddress.ip_address(raw)
+    except ValueError:
+        pass
+    if _IPV4_ALT_RE.fullmatch(raw):
+        try:
+            return ipaddress.IPv4Address(socket.inet_aton(raw))
+        except OSError:
+            pass
+    return None
+
+
 def _private_host(host: str) -> bool:
-    return bool(re.match(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)", host or ""))
+    raw = (host or "").strip()
+    if not raw:
+        return False
+    if raw.startswith("[") and raw.endswith("]"):
+        raw = raw[1:-1]
+    norm = raw.rstrip(".").lower()
+    if norm == "localhost" or norm.endswith(".localhost"):
+        return True
+    ip = _parse_ip(raw)
+    return _is_private_ip(ip) if ip is not None else False
+
+
+def _is_allowlisted_host(host: str) -> bool:
+    norm = (host or "").strip().rstrip(".").lower()
+    return bool(norm) and (norm in LINK_ALLOW_HOSTS or norm.endswith(LINK_ALLOW_SUFFIX) or _private_host(norm))
+
+
+def _validate_fetch_url(url: str) -> str | None:
+    """Return a refusal reason if `url` is not a safe public HTTP(S) target, else None."""
+    if not url or any(ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        return "blocked: invalid url"
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return "blocked: invalid url"
+    scheme = (parts.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        return f"blocked: disallowed scheme {scheme or '<empty>'}"
+    host = (parts.hostname or "").strip()
+    if not host:
+        return "blocked: missing host"
+    if _private_host(host):
+        return f"blocked: private or local host {host}"
+    if _is_allowlisted_host(host):
+        return f"blocked: allowlisted host {host}"
+    return None
+
+
+class _BlockedRedirectError(urllib.error.URLError):
+    """Raised when a redirect targets a disallowed scheme, private/local host, or exceeds the hop limit."""
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    max_repeats = 2
+    max_redirections = MAX_REDIRECTS
+
+    def __init__(self, max_redirections: int = MAX_REDIRECTS):
+        self.max_redirections = max_redirections
+
+    def _check_target(self, req, fp, newurl: str) -> str:
+        raw = (newurl or "").strip()
+        if not raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+            if fp is not None:
+                fp.close()
+            raise _BlockedRedirectError("blocked: invalid redirect location")
+        try:
+            parsed_raw = urllib.parse.urlsplit(raw)
+        except ValueError:
+            if fp is not None:
+                fp.close()
+            raise _BlockedRedirectError("blocked: invalid redirect location")
+        if parsed_raw.scheme and parsed_raw.scheme.lower() not in ("http", "https"):
+            if fp is not None:
+                fp.close()
+            raise _BlockedRedirectError(f"blocked: disallowed redirect scheme {parsed_raw.scheme.lower()}")
+        resolved = urllib.parse.urljoin(req.full_url, raw)
+        reason = _validate_fetch_url(resolved)
+        if reason is not None:
+            if fp is not None:
+                fp.close()
+            raise _BlockedRedirectError(reason)
+        return resolved
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved = self._check_target(req, fp, newurl)
+        new_req = super().redirect_request(req, fp, code, msg, headers, resolved)
+        if new_req is not None:
+            new_req._redirect_hops = getattr(req, "_redirect_hops", 0) + 1
+            if req.get_method() == "HEAD" and code in (301, 302, 303, 307, 308):
+                new_req.method = "HEAD"
+        return new_req
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        if "location" in headers:
+            raw_loc = headers["location"]
+        elif "uri" in headers:
+            raw_loc = headers["uri"]
+        else:
+            return None
+        self._check_target(req, fp, raw_loc)
+        if getattr(req, "_redirect_hops", 0) >= self.max_redirections:
+            if fp is not None:
+                fp.close()
+            raise _BlockedRedirectError(f"blocked: redirect limit exceeded ({self.max_redirections})")
+        try:
+            return super().http_error_302(req, fp, code, msg, headers)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308) and self.inf_msg in str(exc.reason):
+                exc.close()
+                raise _BlockedRedirectError("blocked: redirect loop") from exc
+            raise
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+def _build_safe_opener(max_redirects: int = MAX_REDIRECTS) -> urllib.request.OpenerDirector:
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.ProxyHandler(),
+        urllib.request.UnknownHandler(),
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        _SafeRedirectHandler(max_redirections=max_redirects),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    if hasattr(urllib.request, "HTTPSHandler"):
+        opener.add_handler(urllib.request.HTTPSHandler())
+    return opener
 
 
 class Fetcher:
@@ -508,9 +675,11 @@ class Fetcher:
     `ttl_days`; nothing else persists. `opener(url, method) -> (status|None, final_url, error|None)` is injectable."""
 
     def __init__(self, cache_path=None, ttl_days: float = 7, delay: float = 1.0, timeout: float = 20,
-                 max_requests: int = 300, opener=None, gh=None, sleep=time.sleep, clock=time.time):
+                 max_requests: int = 300, opener=None, gh=None, sleep=time.sleep, clock=time.time,
+                 max_redirects: int = MAX_REDIRECTS):
         self.cache_path = Path(cache_path) if cache_path else None
         self.ttl, self.delay, self.timeout, self.left = ttl_days * 86400, delay, timeout, max_requests
+        self.max_redirects = max_redirects
         self.opener, self.gh, self.sleep, self.clock = opener or self._open, gh or _gh_full_name, sleep, clock
         self.cache: dict = {}
         self._last: dict[str, float] = {}
@@ -522,13 +691,20 @@ class Fetcher:
                 self.cache = {}
 
     def _open(self, url: str, method: str):
+        blocked = _validate_fetch_url(url)
+        if blocked is not None:
+            return None, url, blocked
         req = urllib.request.Request(url, method=method, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
+        opener = _build_safe_opener(self.max_redirects)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            with opener.open(req, timeout=self.timeout) as r:
                 if method == "GET":
                     r.read(1024)
                 return r.status, r.geturl(), None
+        except _BlockedRedirectError as e:
+            return None, url, str(e.reason)[:120]
         except urllib.error.HTTPError as e:
+            e.close()
             return e.code, url, None
         except urllib.error.URLError as e:
             reason = str(e.reason)
@@ -555,6 +731,9 @@ class Fetcher:
         hit = self._fresh(url)
         if hit:
             return hit
+        blocked = _validate_fetch_url(url)
+        if blocked is not None:
+            return {"status": None, "final": url, "error": blocked, "cached": False}
         if self.left <= 0:
             return {"status": None, "error": "budget", "cached": False}
         host = urllib.parse.urlsplit(url).hostname or ""
@@ -562,7 +741,8 @@ class Fetcher:
         self.left -= 1
         self.requests += 1
         status, final, err = self.opener(url, "HEAD")
-        if status in (400, 403, 405, 406, 429, 500, 501, 503) or (status is None and err not in ("dns",)):
+        if status in (400, 403, 405, 406, 429, 500, 501, 503) or (
+                status is None and err not in ("dns",) and not (err or "").startswith("blocked:")):
             self._pace(host)
             self.requests += 1
             status, final, err = self.opener(url, "GET")
@@ -801,9 +981,9 @@ def _self_moved(url: str, host: str, resolver: Resolver | None, self_slug) -> tu
 def _remote(row: dict, url: str, resolver: Resolver | None, fetcher: Fetcher | None, self_slug=None) -> dict:
     full = url if not url.startswith("//") else "https:" + url
     u = urllib.parse.urlsplit(full)
-    host = (u.hostname or "").lower()
+    host = (u.hostname or "").strip().rstrip(".").lower()
     row["kind"] = "image" if row["image"] else "remote"
-    if host in LINK_ALLOW_HOSTS or host.endswith(LINK_ALLOW_SUFFIX) or _private_host(host):
+    if _is_allowlisted_host(host):
         return dict(row, status="allowlisted", reason="local or example host (§10.2 allowlist)")
     fixed = full.strip().rstrip("/").lower() in _fixed_urls(resolver)  # decision 18 footer and brand URLs: never rewritten
     if fixed:
@@ -1698,7 +1878,10 @@ def images_report(tree: Tree, files: list[str], *, new_paths: set[str] | None = 
         rows.append(row)
     if fetcher is not None:
         for r in remote:
-            res = fetcher.check(r["target"] if not r["target"].startswith("//") else "https:" + r["target"])
+            target = r["target"] if not r["target"].startswith("//") else "https:" + r["target"]
+            if _is_allowlisted_host(urllib.parse.urlsplit(target).hostname or ""):
+                continue
+            res = fetcher.check(target)
             r["http"] = res.get("status")
     fails = [r for r in rows if any(f.startswith("fail:") for f in r.get("flags", []))] + \
         [r for r in rows if r.get("status") == "missing"]

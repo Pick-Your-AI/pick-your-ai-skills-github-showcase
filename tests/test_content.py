@@ -279,6 +279,188 @@ def test_online_checks_are_cached_and_paced(brand, tmp_path):
     assert len(calls) == n  # every answer came from the cache
 
 
+@pytest.mark.parametrize("host,url", [
+    ("127.0.0.2", "http://127.0.0.2/admin"),
+    ("[::ffff:169.254.169.254]", "http://[::ffff:169.254.169.254]/latest/meta-data/"),
+    ("[64:ff9b::169.254.169.254]", "http://[64:ff9b::169.254.169.254]/latest/meta-data/"),
+    ("[64:ff9b:1::169.254.169.254]", "http://[64:ff9b:1::169.254.169.254]/latest/meta-data/"),
+    ("[fe80::1]", "http://[fe80::1]/secret"),
+    ("[fe80::1%25eth0]", "http://[fe80::1%25eth0]/secret"),
+    ("[fc00::1]", "http://[fc00::1]/internal"),
+    ("100.64.0.1", "http://100.64.0.1/status"),
+    ("::127.0.0.1", "http://[::127.0.0.1]/admin"),
+    ("2002:7f00:0001::1", "http://[2002:7f00:0001::1]/admin"),
+    ("0.0.0.0", "http://0.0.0.0/"),
+    ("127.1", "http://127.1/admin"),
+    ("2130706433", "http://2130706433/admin"),
+    ("0x7f000001", "http://0x7f000001/admin"),
+    ("0177.0.0.1", "http://0177.0.0.1/admin"),
+    ("localhost.", "http://localhost./admin"),
+    ("sub.localhost", "http://sub.localhost/admin"),
+])
+def test_private_and_special_hosts_never_trigger_remote_fetch(tmp_path, host, url):
+    assert C._private_host(host) is True
+    calls = []
+
+    def spy_opener(u, method):
+        calls.append((u, method))
+        return 200, u, None
+
+    root = write(tmp_path / "r", {"README.md": f"[target]({url})\n"})
+    fetcher = C.Fetcher(opener=spy_opener, delay=0)
+    res = C.links_report(C.Tree(root), ["README.md"], fetcher=fetcher, online=True)
+    assert res["findings"][0]["status"] == "allowlisted"
+    assert calls == []
+    direct = fetcher.check(url)
+    assert direct["status"] is None and (direct["error"] or "").startswith("blocked:")
+    assert calls == []
+
+
+@pytest.mark.parametrize("host", [
+    "8.8.8.8",
+    "1.1.1.1",
+    "140.82.121.4",
+    "2606:4700:4700::1111",
+    "[2606:4700:4700::1111]",
+    "github.com",
+    "a.test",
+])
+def test_public_hosts_are_not_classified_as_private(host):
+    assert C._private_host(host) is False
+
+
+def _mock_http_routes(monkeypatch, routes):
+    import email.message
+    import urllib.request
+    import urllib.response
+
+    seen = []
+
+    def fake_open(self, req):
+        seen.append((req.full_url, req.get_method()))
+        spec = routes.get(req.full_url)
+        if spec is None:
+            raise AssertionError(f"Blocked or unmocked URL should never be contacted: {req.full_url}")
+        code, location = spec
+        headers = email.message.Message()
+        if location is not None:
+            headers["Location"] = location
+        resp = urllib.response.addinfourl(io.BytesIO(b"ok"), headers, req.full_url, code=code)
+        resp.msg = "Found" if 300 <= code < 400 else "OK"
+        return resp
+
+    def forbid_file(self, req):
+        raise AssertionError(f"FileHandler must never be invoked: {req.full_url}")
+
+    monkeypatch.setattr(urllib.request.HTTPHandler, "http_open", fake_open)
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", fake_open)
+    monkeypatch.setattr(urllib.request.FileHandler, "file_open", forbid_file)
+    return seen
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("target", [
+    "http://169.254.169.254/latest/meta-data/",
+    "http://127.0.0.1/admin",
+    "http://127.0.0.2/admin",
+    "http://[::1]/admin",
+    "http://[::ffff:169.254.169.254]/latest/meta-data/",
+    "http://[64:ff9b::169.254.169.254]/latest/meta-data/",
+    "http://[fe80::1]/secret",
+    "http://[fc00::1]/internal",
+    "http://100.64.0.1/status",
+    "http://[::127.0.0.1]/admin",
+    "http://[2002:7f00:0001::1]/admin",
+    "http://localhost:8080/secret",
+    "http://sub.localhost/secret",
+    "//169.254.169.254/latest/meta-data/",
+    "file:///etc/passwd",
+    "FILE:///etc/passwd",
+    "ftp://public.example/pub",
+    "gopher://127.0.0.1:6379/_INFO",
+    "data:text/plain,hello",
+])
+def test_fetcher_blocks_unsafe_redirects(monkeypatch, tmp_path, code, target):
+    start = "http://public.example/go"
+    seen = _mock_http_routes(monkeypatch, {start: (code, target)})
+    fetcher = C.Fetcher(delay=0)
+    status, final, err = fetcher._open(start, "HEAD")
+    assert status is None and final == start and (err or "").startswith("blocked:")
+    assert seen == [(start, "HEAD")]
+
+    # End-to-end through links_report: never reported as ok and never retried with GET.
+    seen.clear()
+    root = write(tmp_path / "r", {"README.md": f"[redir]({start})\n"})
+    res = C.links_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0), online=True)
+    finding = res["findings"][0]
+    assert finding["status"] == "unverified" and finding["reason"].startswith("blocked:")
+    assert seen == [(start, "HEAD")]
+
+
+def test_fetcher_allows_safe_redirects_and_enforces_hop_and_loop_caps(monkeypatch):
+    seen = _mock_http_routes(monkeypatch, {
+        "http://public.example/start": (302, "/mid"),
+        "http://public.example/mid": (301, "https://cdn.public.example/final"),
+        "https://cdn.public.example/final": (200, None),
+    })
+    fetcher = C.Fetcher(delay=0)
+    assert fetcher._open("http://public.example/start", "HEAD") == (200, "https://cdn.public.example/final", None)
+    assert seen == [
+        ("http://public.example/start", "HEAD"),
+        ("http://public.example/mid", "HEAD"),
+        ("https://cdn.public.example/final", "HEAD"),
+    ]
+
+    # Exact cap succeeds; exceeding cap is refused without contacting the extra hop.
+    routes_at_cap = {f"http://public.example/h{i}": (302, f"http://public.example/h{i + 1}") for i in range(5)}
+    routes_at_cap["http://public.example/h5"] = (200, None)
+    seen = _mock_http_routes(monkeypatch, routes_at_cap)
+    assert C.Fetcher(delay=0, max_redirects=5)._open("http://public.example/h0", "HEAD") == (
+        200, "http://public.example/h5", None)
+    assert len(seen) == 6
+
+    routes_over_cap = {f"http://public.example/h{i}": (302, f"http://public.example/h{i + 1}") for i in range(6)}
+    seen = _mock_http_routes(monkeypatch, routes_over_cap)
+    status, final, err = C.Fetcher(delay=0, max_redirects=5)._open("http://public.example/h0", "HEAD")
+    assert status is None and final == "http://public.example/h0" and "redirect limit exceeded" in (err or "")
+    assert len(seen) == 6  # h6 is never contacted
+
+    # Redirect loop is refused instead of treated as HTTP 302 ok.
+    _mock_http_routes(monkeypatch, {
+        "http://public.example/a": (302, "http://public.example/b"),
+        "http://public.example/b": (302, "http://public.example/a"),
+    })
+    status, final, err = C.Fetcher(delay=0, max_redirects=10)._open("http://public.example/a", "HEAD")
+    assert status is None and final == "http://public.example/a" and "redirect loop" in (err or "")
+
+    # Multi-hop redirect chain where a later hop targets metadata is blocked before contacting metadata.
+    seen = _mock_http_routes(monkeypatch, {
+        "http://public.example/hop1": (302, "https://cdn.public.example/hop2"),
+        "https://cdn.public.example/hop2": (302, "http://169.254.169.254/latest/meta-data/"),
+    })
+    status, final, err = C.Fetcher(delay=0)._open("http://public.example/hop1", "HEAD")
+    assert status is None and final == "http://public.example/hop1" and (err or "").startswith("blocked:")
+    assert seen == [("http://public.example/hop1", "HEAD"), ("https://cdn.public.example/hop2", "HEAD")]
+
+
+def test_fetcher_open_blocks_direct_unsafe_urls_before_transport(monkeypatch, tmp_path):
+    seen = _mock_http_routes(monkeypatch, {})
+    fetcher = C.Fetcher(delay=0)
+    for bad in ("http://127.0.0.2/admin", "http://[::ffff:169.254.169.254]/", "file:///etc/passwd",
+                "ftp://public.example/file"):
+        status, final, err = fetcher._open(bad, "GET")
+        assert status is None and final == bad and (err or "").startswith("blocked:")
+    assert seen == []
+
+    # images_report with online fetcher skips private/special remote image hosts without making requests.
+    calls = []
+    spy = C.Fetcher(opener=lambda u, m: (calls.append((u, m)) or (200, u, None)), delay=0)
+    root = write(tmp_path / "img", {"README.md": "![Meta](http://[::ffff:169.254.169.254]/logo.png)\n"})
+    res = C.images_report(C.Tree(root), ["README.md"], fetcher=spy)
+    assert res["remote"][0]["target"] == "http://[::ffff:169.254.169.254]/logo.png"
+    assert "http" not in res["remote"][0] and calls == []
+
+
 def test_links_cli_follows_an_approved_rename(capsys, checkout):
     flags = [x if x != FIX / "approved.empty.yaml" else FIX / "approved.tcg.yaml" for x in NO_ESTATE]
     code, out = run_content(capsys, "--repo-dir", checkout, "content", "links", *flags)
