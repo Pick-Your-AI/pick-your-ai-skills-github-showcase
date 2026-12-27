@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
+import sys
 
 import pytest
 
 from conftest import ROOT
+from ctshowcase import provenance
 from ctshowcase.config import load_brand, parse_repo_override, schema_errors
 from ctshowcase.schema import _is_type, validate
 
@@ -344,6 +347,22 @@ class TestRepoSchemasHardened:
             parse_repo_override(".github/showcase.yml", 'for: "owner/repo\\n"\n')
         with pytest.raises(ConfigError):
             parse_repo_override(".github/showcase.yml", 'readme:\n  sections:\n    "": "body"\n')
+
+    def test_override_file_full_of_yaml_aliases_is_refused_at_once(self):
+        # 2 KB that stand for 10**29 items: ten references to the list before, 29 times.
+        text = "l0: &l0 [x]\n" + "".join(
+            f"l{i}: &l{i} [{', '.join([f'*l{i - 1}'] * 10)}]\n" for i in range(1, 30))
+        code = "import sys; from ctshowcase.config import parse_repo_override as p; p('showcase.yml', sys.stdin.read())"
+        result = subprocess.run([sys.executable, "-c", code], input=text, cwd=ROOT / "scripts",
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+        assert "$: key 'l29' is not allowed" in result.stderr
+
+    def test_deeply_nested_stamp_is_an_error_not_a_crash(self):
+        stamp = json.loads((ROOT / "docs" / "images" / ".showcase.json").read_text(encoding="utf-8"))
+        assert provenance.validate(stamp) == []
+        for _ in range(sys.getrecursionlimit()):
+            stamp["provenance"]["surfaces"] = [stamp["provenance"]["surfaces"]]
+        assert provenance.validate(stamp) == ["$: nested too deeply"]
 
     def test_t3_signoff_schema_oneof_enforced(self):
         schema = json.loads((ROOT / "references" / "t3-signoff.schema.json").read_text(encoding="utf-8"))

@@ -48,38 +48,26 @@ def _is_type(value, name: str) -> bool:
 
 
 def _non_finite_errors(value, path: str, seen: set[int] | None = None) -> list[str]:
-    """Reject NaN/Infinity fail-closed anywhere in the validated value (JSON has neither)."""
+    """Reject NaN/Infinity fail-closed anywhere in the validated value (JSON has neither).
+
+    Each container is visited once: YAML aliases let a tiny file repeat one endlessly, or nest it in itself.
+    """
     if isinstance(value, float):
         return [] if math.isfinite(value) else [f"{path}: non-finite number {value!r} is not allowed"]
+    seen = set() if seen is None else seen
+    if not isinstance(value, (dict, list)) or id(value) in seen:
+        return []
+    seen.add(id(value))
+    errors: list[str] = []
     if isinstance(value, dict):
-        obj_id = id(value)
-        active = set() if seen is None else seen
-        if obj_id in active:
-            return []
-        active.add(obj_id)
-        try:
-            errors: list[str] = []
-            for key, item in value.items():
-                if isinstance(key, float) and not math.isfinite(key):
-                    errors.append(f"{path}: non-finite object key {key!r} is not allowed")
-                errors += _non_finite_errors(item, f"{path}.{key}", active)
-            return errors
-        finally:
-            active.remove(obj_id)
-    if isinstance(value, list):
-        obj_id = id(value)
-        active = set() if seen is None else seen
-        if obj_id in active:
-            return []
-        active.add(obj_id)
-        try:
-            errors = []
-            for i, item in enumerate(value):
-                errors += _non_finite_errors(item, f"{path}[{i}]", active)
-            return errors
-        finally:
-            active.remove(obj_id)
-    return []
+        for key, item in value.items():
+            if isinstance(key, float) and not math.isfinite(key):
+                errors.append(f"{path}: non-finite object key {key!r} is not allowed")
+            errors += _non_finite_errors(item, f"{path}.{key}", seen)
+    else:
+        for i, item in enumerate(value):
+            errors += _non_finite_errors(item, f"{path}[{i}]", seen)
+    return errors
 
 
 def _json_equal(a, b) -> bool:
@@ -374,11 +362,10 @@ def _validate(
 
 
 def validate(value, schema: dict | bool, root: dict | None = None, path: str = "$") -> list[str]:
-    non_finite = _non_finite_errors(value, path)
-    if non_finite:
-        return non_finite
     resolved_root = root if root is not None else (schema if isinstance(schema, dict) else {})
     try:
-        return _validate(value, schema, resolved_root, path)
+        return _non_finite_errors(value, path) or _validate(value, schema, resolved_root, path)
     except _SchemaError as exc:
         return [str(exc)]
+    except RecursionError:
+        return [f"{path}: nested too deeply"]
