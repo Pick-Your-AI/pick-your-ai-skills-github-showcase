@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import bisect
 import difflib
+import errno
 import hashlib
 import html
+import http.client
 import io
 import ipaddress
 import json
@@ -554,10 +556,19 @@ def _private_host(host: str) -> bool:
     if raw.startswith("[") and raw.endswith("]"):
         raw = raw[1:-1]
     norm = raw.rstrip(".").lower()
-    if norm == "localhost" or norm.endswith(".localhost"):
+    if norm in ("localhost", "metadata.google.internal") or norm.endswith(".localhost"):
         return True
     ip = _parse_ip(raw)
-    return _is_private_ip(ip) if ip is not None else False
+    if ip is not None:
+        return _is_private_ip(ip)
+    if not raw.isascii():
+        try:
+            ascii_host = raw.encode("idna").decode("ascii")
+        except UnicodeError:
+            return False
+        if ascii_host != raw:
+            return _private_host(ascii_host)
+    return False
 
 
 def _is_allowlisted_host(host: str) -> bool:
@@ -566,16 +577,21 @@ def _is_allowlisted_host(host: str) -> bool:
 
 
 def _validate_fetch_url(url: str) -> str | None:
-    """Return a refusal reason if `url` is not a safe public HTTP(S) target, else None."""
+    """Return a refusal reason if `url` fails syntactic or literal-host safety checks, else None."""
     if not url or any(ord(ch) < 32 or ord(ch) == 127 for ch in url):
         return "blocked: invalid url"
     try:
         parts = urllib.parse.urlsplit(url)
+        port = parts.port
     except ValueError:
         return "blocked: invalid url"
     scheme = (parts.scheme or "").lower()
     if scheme not in ("http", "https"):
         return f"blocked: disallowed scheme {scheme or '<empty>'}"
+    if port is not None and not (1 <= port <= 65535):
+        return "blocked: invalid port"
+    if parts.username is not None or parts.password is not None:
+        return "blocked: credentials in url"
     host = (parts.hostname or "").strip()
     if not host:
         return "blocked: missing host"
@@ -586,8 +602,156 @@ def _validate_fetch_url(url: str) -> str | None:
     return None
 
 
-class _BlockedRedirectError(urllib.error.URLError):
+class _BlockedFetchError(urllib.error.URLError):
+    """Raised when a fetch or redirect target fails URL or DNS SSRF validation."""
+
+
+class _BlockedRedirectError(_BlockedFetchError):
     """Raised when a redirect targets a disallowed scheme, private/local host, or exceeds the hop limit."""
+
+
+def _resolve_fetch_target(url: str) -> list[tuple[int, int, int, tuple]]:
+    """Validate `url` (scheme, literal host/IP) and every A/AAAA DNS answer, returning pinned socket targets."""
+    reason = _validate_fetch_url(url)
+    if reason is not None:
+        raise _BlockedFetchError(reason)
+    parts = urllib.parse.urlsplit(url)
+    scheme = (parts.scheme or "").lower()
+    host = (parts.hostname or "").strip()
+    port = parts.port if parts.port is not None else (443 if scheme == "https" else 80)
+    ip = _parse_ip(host)
+    if ip is not None:
+        if isinstance(ip, ipaddress.IPv6Address):
+            return [(socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, (ip.compressed, port, 0, 0))]
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, (ip.compressed, port))]
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise urllib.error.URLError(exc) from exc
+    except UnicodeError as exc:
+        raise _BlockedFetchError(f"blocked: invalid host {host}") from exc
+    if not infos:
+        raise _BlockedFetchError(f"blocked: no DNS addresses for {host}")
+    pinned: list[tuple[int, int, int, tuple]] = []
+    seen: set[tuple[int, int, int, tuple]] = set()
+    for family, socktype, proto, _canonname, sockaddr in infos:
+        if family not in (socket.AF_INET, socket.AF_INET6) or not sockaddr:
+            raise _BlockedFetchError(f"blocked: unsupported address family for {host}")
+        addr = sockaddr[0]
+        resolved_ip = _parse_ip(addr) if isinstance(addr, str) else None
+        if resolved_ip is None or _is_private_ip(resolved_ip):
+            raise _BlockedFetchError(f"blocked: private or local address {addr} for {host}")
+        if (family == socket.AF_INET6) != (resolved_ip.version == 6):
+            raise _BlockedFetchError(f"blocked: mismatched address family for {host}")
+        if family == socket.AF_INET6:
+            flowinfo = sockaddr[2] if len(sockaddr) > 2 else 0
+            scope_id = sockaddr[3] if len(sockaddr) > 3 else 0
+            norm_sa: tuple = (resolved_ip.compressed, port, flowinfo, scope_id)
+        else:
+            norm_sa = (resolved_ip.compressed, port)
+        entry = (family, socktype or socket.SOCK_STREAM, proto, norm_sa)
+        if entry not in seen:
+            seen.add(entry)
+            pinned.append(entry)
+    if not pinned:
+        raise _BlockedFetchError(f"blocked: no DNS addresses for {host}")
+    return pinned
+
+
+def _request_pinned_addrs(req: urllib.request.Request) -> list[tuple[int, int, int, tuple]]:
+    pinned = getattr(req, "_pinned_addrs", None)
+    if pinned and getattr(req, "_pinned_url", None) == req.full_url:
+        return pinned
+    pinned = _resolve_fetch_target(req.full_url)
+    req._pinned_addrs = pinned  # type: ignore[attr-defined]
+    req._pinned_url = req.full_url  # type: ignore[attr-defined]
+    return pinned
+
+
+def _connect_pinned(pinned_addrs: list[tuple[int, int, int, tuple]], timeout, source_address) -> socket.socket:
+    """Open a TCP socket directly to one of the already-validated `(af, socktype, proto, sockaddr)` tuples."""
+    if not pinned_addrs:
+        raise _BlockedFetchError("blocked: missing validated target address")
+    last_err: OSError | None = None
+    for af, socktype, proto, sockaddr in pinned_addrs:
+        sock = None
+        try:
+            sock = socket.socket(af, socktype, proto)
+            if timeout is None or isinstance(timeout, (int, float)):
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as exc:
+            last_err = exc
+            if sock is not None:
+                sock.close()
+        except BaseException:
+            if sock is not None:
+                sock.close()
+            raise
+    assert last_err is not None
+    raise last_err
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTPConnection that connects directly to pre-validated IP addresses without re-resolving DNS."""
+
+    def __init__(self, host, *args, pinned_addrs: list[tuple[int, int, int, tuple]] | None = None, **kwargs):
+        super().__init__(host, *args, **kwargs)
+        self._pinned_addrs = list(pinned_addrs) if pinned_addrs is not None else None
+
+    def connect(self):
+        if not self._pinned_addrs:
+            raise _BlockedFetchError("blocked: missing validated target address")
+        self.sock = _connect_pinned(self._pinned_addrs, self.timeout, self.source_address)
+        try:
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError as exc:
+            if exc.errno != errno.ENOPROTOOPT:
+                raise
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def do_open(self, http_class, req, **http_conn_args):
+        pinned = _request_pinned_addrs(req)
+        if req.has_proxy():
+            return super().do_open(http_class, req, **http_conn_args)
+        return super().do_open(_PinnedHTTPConnection, req, pinned_addrs=pinned, **http_conn_args)
+
+
+if hasattr(http.client, "HTTPSConnection") and hasattr(urllib.request, "HTTPSHandler"):
+    class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+        """HTTPSConnection that connects directly to pre-validated IP addresses while keeping original SNI/Host."""
+
+        def __init__(self, host, *args, pinned_addrs: list[tuple[int, int, int, tuple]] | None = None, **kwargs):
+            super().__init__(host, *args, **kwargs)
+            self._pinned_addrs = list(pinned_addrs) if pinned_addrs is not None else None
+
+        def connect(self):
+            if not self._pinned_addrs:
+                raise _BlockedFetchError("blocked: missing validated target address")
+            self.sock = _connect_pinned(self._pinned_addrs, self.timeout, self.source_address)
+            try:
+                self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError as exc:
+                if exc.errno != errno.ENOPROTOOPT:
+                    raise
+            if self._tunnel_host:
+                self._tunnel()
+            server_hostname = self._tunnel_host if self._tunnel_host else self.host
+            self.sock = self._context.wrap_socket(self.sock, server_hostname=server_hostname)
+
+
+    class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+        def do_open(self, http_class, req, **http_conn_args):
+            pinned = _request_pinned_addrs(req)
+            if req.has_proxy():
+                return super().do_open(http_class, req, **http_conn_args)
+            return super().do_open(_PinnedHTTPSConnection, req, pinned_addrs=pinned, **http_conn_args)
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -597,7 +761,7 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     def __init__(self, max_redirections: int = MAX_REDIRECTS):
         self.max_redirections = max_redirections
 
-    def _check_target(self, req, fp, newurl: str) -> str:
+    def _check_target_syntax(self, req, fp, newurl: str) -> str:
         raw = (newurl or "").strip()
         if not raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
             if fp is not None:
@@ -621,11 +785,27 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
             raise _BlockedRedirectError(reason)
         return resolved
 
+    def _check_target(self, req, fp, newurl: str) -> tuple[str, list[tuple[int, int, int, tuple]]]:
+        resolved = self._check_target_syntax(req, fp, newurl)
+        try:
+            pinned = _resolve_fetch_target(resolved)
+        except _BlockedFetchError as exc:
+            if fp is not None:
+                fp.close()
+            raise _BlockedRedirectError(str(exc.reason)) from exc
+        except urllib.error.URLError:
+            if fp is not None:
+                fp.close()
+            raise
+        return resolved, pinned
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        resolved = self._check_target(req, fp, newurl)
+        resolved, pinned = self._check_target(req, fp, newurl)
         new_req = super().redirect_request(req, fp, code, msg, headers, resolved)
         if new_req is not None:
             new_req._redirect_hops = getattr(req, "_redirect_hops", 0) + 1
+            new_req._pinned_addrs = pinned
+            new_req._pinned_url = new_req.full_url
             if req.get_method() == "HEAD" and code in (301, 302, 303, 307, 308):
                 new_req.method = "HEAD"
         return new_req
@@ -637,7 +817,7 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
             raw_loc = headers["uri"]
         else:
             return None
-        self._check_target(req, fp, raw_loc)
+        self._check_target_syntax(req, fp, raw_loc)
         if getattr(req, "_redirect_hops", 0) >= self.max_redirections:
             if fp is not None:
                 fp.close()
@@ -658,14 +838,14 @@ def _build_safe_opener(max_redirects: int = MAX_REDIRECTS) -> urllib.request.Ope
     for handler in (
         urllib.request.ProxyHandler(),
         urllib.request.UnknownHandler(),
-        urllib.request.HTTPHandler(),
+        _PinnedHTTPHandler(),
         urllib.request.HTTPDefaultErrorHandler(),
         _SafeRedirectHandler(max_redirections=max_redirects),
         urllib.request.HTTPErrorProcessor(),
     ):
         opener.add_handler(handler)
-    if hasattr(urllib.request, "HTTPSHandler"):
-        opener.add_handler(urllib.request.HTTPSHandler())
+    if hasattr(urllib.request, "HTTPSHandler") and "_PinnedHTTPSHandler" in globals():
+        opener.add_handler(_PinnedHTTPSHandler())
     return opener
 
 
@@ -691,22 +871,26 @@ class Fetcher:
                 self.cache = {}
 
     def _open(self, url: str, method: str):
-        blocked = _validate_fetch_url(url)
-        if blocked is not None:
-            return None, url, blocked
-        req = urllib.request.Request(url, method=method, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
-        opener = _build_safe_opener(self.max_redirects)
         try:
+            pinned = _resolve_fetch_target(url)
+            req = urllib.request.Request(url, method=method, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
+            req._pinned_addrs = pinned  # type: ignore[attr-defined]
+            req._pinned_url = req.full_url  # type: ignore[attr-defined]
+            opener = _build_safe_opener(self.max_redirects)
             with opener.open(req, timeout=self.timeout) as r:
                 if method == "GET":
                     r.read(1024)
                 return r.status, r.geturl(), None
-        except _BlockedRedirectError as e:
+        except _BlockedFetchError as e:
             return None, url, str(e.reason)[:120]
         except urllib.error.HTTPError as e:
             e.close()
             return e.code, url, None
         except urllib.error.URLError as e:
+            if isinstance(e.reason, _BlockedFetchError):
+                return None, url, str(e.reason.reason)[:120]
+            if isinstance(e.reason, socket.gaierror):
+                return None, url, "dns"
             reason = str(e.reason)
             return None, url, ("dns" if "Name or service" in reason or "nodename" in reason or "getaddrinfo" in reason
                                else reason[:120])
