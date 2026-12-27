@@ -369,3 +369,15 @@ class TestRepoSchemasHardened:
         bad_expires = copy.deepcopy(valid)
         bad_expires["signoffs"][0]["expires"] = "2099-12-31\n"
         assert validate(bad_expires, schema)
+
+    def test_large_integers_beyond_float_range_do_not_overflow(self):
+        huge = 10**400
+        assert validate(huge, {}) == []
+        assert validate(huge, {"type": "integer", "minimum": 0}) == []
+        assert validate(huge, {"type": "number", "minimum": 0}) == []
+        assert validate(huge, {"type": "number", "maximum": 100})
+        assert validate(huge, {"type": "number", "multipleOf": 10}) == []
+        assert validate(huge, {"const": huge}) == []
+        assert validate(huge, {"const": 1.0})
+        assert validate([huge, huge], {"type": "array", "uniqueItems": True})
+        assert validate(-huge, {"type": "number", "maximum": 0}) == []
