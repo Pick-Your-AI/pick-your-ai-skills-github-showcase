@@ -5,7 +5,14 @@ import json
 import os
 import random
 import re
+import socket
+import socketserver
+import ssl
 import subprocess
+import threading
+import types
+import urllib.request
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import pytest
@@ -279,534 +286,154 @@ def test_online_checks_are_cached_and_paced(brand, tmp_path):
     assert len(calls) == n  # every answer came from the cache
 
 
-@pytest.mark.parametrize("host,url", [
-    ("127.0.0.2", "http://127.0.0.2/admin"),
-    ("[::ffff:169.254.169.254]", "http://[::ffff:169.254.169.254]/latest/meta-data/"),
-    ("[64:ff9b::169.254.169.254]", "http://[64:ff9b::169.254.169.254]/latest/meta-data/"),
-    ("[64:ff9b:1::169.254.169.254]", "http://[64:ff9b:1::169.254.169.254]/latest/meta-data/"),
-    ("[fe80::1]", "http://[fe80::1]/secret"),
-    ("[fe80::1%25eth0]", "http://[fe80::1%25eth0]/secret"),
-    ("[fc00::1]", "http://[fc00::1]/internal"),
-    ("100.64.0.1", "http://100.64.0.1/status"),
-    ("::127.0.0.1", "http://[::127.0.0.1]/admin"),
-    ("2002:7f00:0001::1", "http://[2002:7f00:0001::1]/admin"),
-    ("0.0.0.0", "http://0.0.0.0/"),
-    ("127.1", "http://127.1/admin"),
-    ("2130706433", "http://2130706433/admin"),
-    ("0x7f000001", "http://0x7f000001/admin"),
-    ("0177.0.0.1", "http://0177.0.0.1/admin"),
-    ("localhost.", "http://localhost./admin"),
-    ("sub.localhost", "http://sub.localhost/admin"),
-    ("metadata.google.internal", "http://metadata.google.internal/computeMetadata/v1/"),
-    ("127\u30020\u30020\u30021", "http://127\u30020\u30020\u30021/admin"),
-])
-def test_private_and_special_hosts_never_trigger_remote_fetch(tmp_path, host, url):
-    assert C._private_host(host) is True
-    calls = []
-
-    def spy_opener(u, method):
-        calls.append((u, method))
-        return 200, u, None
-
-    root = write(tmp_path / "r", {"README.md": f"[target]({url})\n"})
-    fetcher = C.Fetcher(opener=spy_opener, delay=0)
-    res = C.links_report(C.Tree(root), ["README.md"], fetcher=fetcher, online=True)
-    assert res["findings"][0]["status"] == "allowlisted"
-    assert calls == []
-    direct = fetcher.check(url)
-    assert direct["status"] is None and (direct["error"] or "").startswith("blocked:")
-    assert calls == []
+PUBLIC = "93.184.216.34"
 
 
-@pytest.mark.parametrize("host", [
-    "8.8.8.8",
-    "1.1.1.1",
-    "140.82.121.4",
-    "2606:4700:4700::1111",
-    "[2606:4700:4700::1111]",
-    "github.com",
-    "a.test",
-])
-def test_public_hosts_are_not_classified_as_private(host):
-    assert C._private_host(host) is False
+@pytest.fixture
+def net(monkeypatch):
+    """The network as `Fetcher` sees it: made-up DNS (`dns`), and one local server that answers for every address that
+    is dialled, as the sites in `sites` and as the proxy. Records what was dialled, requested and checked with TLS."""
+    seen = types.SimpleNamespace(dns={"public.example": [PUBLIC], "proxy.example": ["10.0.0.9"]}, sites={}, proxies={},
+                                 no_proxy=set(), dialled=[], requests=[], tls=[])
 
-
-def _dns_entries(addrs, port):
-    import ipaddress
-    import socket
-
-    entries = []
-    for addr in addrs:
-        ip = ipaddress.ip_address(addr.split("%", 1)[0])
-        if ip.version == 6:
-            entries.append((socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (addr, int(port), 0, 0)))
-        else:
-            entries.append((socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (addr, int(port))))
-    return entries
-
-
-def _mock_http_routes(monkeypatch, routes, dns=None):
-    import email.message
-    import socket
-    import urllib.request
-    import urllib.response
-
-    seen = []
-    dns_map = {"public.example": ["93.184.216.34"], "cdn.public.example": ["93.184.216.34"]}
-    if dns:
-        dns_map.update(dns)
-
-    def fake_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
-        key = (host or "").rstrip(".").lower()
-        if key not in dns_map:
-            raise AssertionError(f"Unexpected DNS lookup for unmocked or blocked host: {host}")
-        ans = dns_map[key]
-        if ans is None:
-            raise socket.gaierror(f"mock NXDOMAIN for {host}")
-        return _dns_entries(ans, port)
-
-    def fake_open(self, req):
-        seen.append((req.full_url, req.get_method()))
-        spec = routes.get(req.full_url)
-        if spec is None:
-            raise AssertionError(f"Blocked or unmocked URL should never be contacted: {req.full_url}")
-        code, location = spec
-        headers = email.message.Message()
-        if location is not None:
-            headers["Location"] = location
-        resp = urllib.response.addinfourl(io.BytesIO(b"ok"), headers, req.full_url, code=code)
-        resp.msg = "Found" if 300 <= code < 400 else "OK"
-        return resp
-
-    def forbid_file(self, req):
-        raise AssertionError(f"FileHandler must never be invoked: {req.full_url}")
-
-    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-    monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
-    monkeypatch.setattr(urllib.request.HTTPHandler, "http_open", fake_open)
-    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", fake_open)
-    monkeypatch.setattr(urllib.request.FileHandler, "file_open", forbid_file)
-    return seen
-
-
-@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
-@pytest.mark.parametrize("target", [
-    "http://169.254.169.254/latest/meta-data/",
-    "http://127.0.0.1/admin",
-    "http://127.0.0.2/admin",
-    "http://[::1]/admin",
-    "http://[::ffff:169.254.169.254]/latest/meta-data/",
-    "http://[64:ff9b::169.254.169.254]/latest/meta-data/",
-    "http://[fe80::1]/secret",
-    "http://[fc00::1]/internal",
-    "http://100.64.0.1/status",
-    "http://[::127.0.0.1]/admin",
-    "http://[2002:7f00:0001::1]/admin",
-    "http://localhost:8080/secret",
-    "http://sub.localhost/secret",
-    "http://metadata.google.internal/computeMetadata/v1/",
-    "//169.254.169.254/latest/meta-data/",
-    "file:///etc/passwd",
-    "FILE:///etc/passwd",
-    "ftp://public.example/pub",
-    "gopher://127.0.0.1:6379/_INFO",
-    "data:text/plain,hello",
-])
-def test_fetcher_blocks_unsafe_redirects(monkeypatch, tmp_path, code, target):
-    start = "http://public.example/go"
-    seen = _mock_http_routes(monkeypatch, {start: (code, target)})
-    fetcher = C.Fetcher(delay=0)
-    status, final, err = fetcher._open(start, "HEAD")
-    assert status is None and final == start and (err or "").startswith("blocked:")
-    assert seen == [(start, "HEAD")]
-
-    # End-to-end through links_report: never reported as ok and never retried with GET.
-    seen.clear()
-    root = write(tmp_path / "r", {"README.md": f"[redir]({start})\n"})
-    res = C.links_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0), online=True)
-    finding = res["findings"][0]
-    assert finding["status"] == "unverified" and finding["reason"].startswith("blocked:")
-    assert seen == [(start, "HEAD")]
-
-
-def test_fetcher_allows_safe_redirects_and_enforces_hop_and_loop_caps(monkeypatch):
-    seen = _mock_http_routes(monkeypatch, {
-        "http://public.example/start": (302, "/mid"),
-        "http://public.example/mid": (301, "https://cdn.public.example/final"),
-        "https://cdn.public.example/final": (200, None),
-    })
-    fetcher = C.Fetcher(delay=0)
-    assert fetcher._open("http://public.example/start", "HEAD") == (200, "https://cdn.public.example/final", None)
-    assert seen == [
-        ("http://public.example/start", "HEAD"),
-        ("http://public.example/mid", "HEAD"),
-        ("https://cdn.public.example/final", "HEAD"),
-    ]
-
-    # Exact cap succeeds; exceeding cap is refused without contacting the extra hop.
-    routes_at_cap = {f"http://public.example/h{i}": (302, f"http://public.example/h{i + 1}") for i in range(5)}
-    routes_at_cap["http://public.example/h5"] = (200, None)
-    seen = _mock_http_routes(monkeypatch, routes_at_cap)
-    assert C.Fetcher(delay=0, max_redirects=5)._open("http://public.example/h0", "HEAD") == (
-        200, "http://public.example/h5", None)
-    assert len(seen) == 6
-
-    routes_over_cap = {f"http://public.example/h{i}": (302, f"http://public.example/h{i + 1}") for i in range(6)}
-    seen = _mock_http_routes(monkeypatch, routes_over_cap)
-    status, final, err = C.Fetcher(delay=0, max_redirects=5)._open("http://public.example/h0", "HEAD")
-    assert status is None and final == "http://public.example/h0" and "redirect limit exceeded" in (err or "")
-    assert len(seen) == 6  # h6 is never contacted
-
-    # Redirect loop is refused instead of treated as HTTP 302 ok.
-    _mock_http_routes(monkeypatch, {
-        "http://public.example/a": (302, "http://public.example/b"),
-        "http://public.example/b": (302, "http://public.example/a"),
-    })
-    status, final, err = C.Fetcher(delay=0, max_redirects=10)._open("http://public.example/a", "HEAD")
-    assert status is None and final == "http://public.example/a" and "redirect loop" in (err or "")
-
-    # Multi-hop redirect chain where a later hop targets metadata is blocked before contacting metadata.
-    seen = _mock_http_routes(monkeypatch, {
-        "http://public.example/hop1": (302, "https://cdn.public.example/hop2"),
-        "https://cdn.public.example/hop2": (302, "http://169.254.169.254/latest/meta-data/"),
-    })
-    status, final, err = C.Fetcher(delay=0)._open("http://public.example/hop1", "HEAD")
-    assert status is None and final == "http://public.example/hop1" and (err or "").startswith("blocked:")
-    assert seen == [("http://public.example/hop1", "HEAD"), ("https://cdn.public.example/hop2", "HEAD")]
-
-
-def test_fetcher_open_blocks_direct_unsafe_urls_before_transport(monkeypatch, tmp_path):
-    seen = _mock_http_routes(monkeypatch, {})
-    fetcher = C.Fetcher(delay=0)
-    for bad in ("http://127.0.0.2/admin", "http://[::ffff:169.254.169.254]/", "file:///etc/passwd",
-                "ftp://public.example/file"):
-        status, final, err = fetcher._open(bad, "GET")
-        assert status is None and final == bad and (err or "").startswith("blocked:")
-    assert seen == []
-
-    # images_report with online fetcher skips private/special remote image hosts without making requests.
-    calls = []
-    spy = C.Fetcher(opener=lambda u, m: (calls.append((u, m)) or (200, u, None)), delay=0)
-    root = write(tmp_path / "img", {"README.md": "![Meta](http://[::ffff:169.254.169.254]/logo.png)\n"})
-    res = C.images_report(C.Tree(root), ["README.md"], fetcher=spy)
-    assert res["remote"][0]["target"] == "http://[::ffff:169.254.169.254]/logo.png"
-    assert "http" not in res["remote"][0] and calls == []
-
-
-def _start_loopback_http_server(routes=None):
-    import http.server
-    import threading
-
-    hits = []
-    route_table = dict(routes or {})
-
-    class _Handler(http.server.BaseHTTPRequestHandler):
-        def _respond(self):
-            hits.append((self.command, self.path, self.headers.get("Host")))
-            spec = route_table.get((self.headers.get("Host"), self.path)) or route_table.get(self.path)
-            if spec is not None:
-                code, location = spec
-                self.send_response(code)
-                if location is not None:
-                    self.send_header("Location", location)
-                self.end_headers()
-                return
-            self.send_response(200)
-            self.send_header("Content-Length", "2")
+    class Handler(BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            seen.requests.append((self.command, self.headers["Host"], self.path))
+            status, headers, body = seen.sites.get((self.command, self.path)) or seen.sites.get(self.path, (200, {}, []))
+            self.send_response(status)
+            for name, value in headers.items():
+                self.send_header(name, value)
             self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(b"ok")
+            for chunk in body:
+                self.wfile.write(chunk)
 
-        do_HEAD = do_GET = _respond
+        do_GET = do_HEAD
 
-        def log_message(self, format, *args):
+        def do_CONNECT(self):
+            seen.requests.append((self.command, self.headers["Proxy-Authorization"], self.path))
+            self.send_response(200)
+            self.end_headers()
+            self.close_connection = False  # the tunnelled request follows on the same connection
+
+        def log_message(self, *args):
             pass
 
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
-    return srv, srv.server_address[1], hits
+    class Server(socketserver.ThreadingTCPServer):
+        daemon_threads = True
 
+        def handle_error(self, *args):  # the client may hang up early
+            pass
 
-@pytest.mark.parametrize("resolved_ip", [
-    "127.0.0.1",
-    "::1",
-    "169.254.169.254",
-    "10.0.0.1",
-    "::ffff:169.254.169.254",
-    "64:ff9b::169.254.169.254",
-])
-def test_fetcher_blocks_dns_resolving_to_private_addresses(monkeypatch, tmp_path, resolved_ip):
-    import socket
-    import urllib.request
+    lookup, connect = socket.getaddrinfo, socket.socket.connect
 
-    srv, port, hits = _start_loopback_http_server()
-    dns_calls = []
-    try:
-        def fake_getaddrinfo(host, p, family=0, type=0, proto=0, flags=0):
-            dns_calls.append((host, p))
-            assert host == "evil.example"
-            return _dns_entries([resolved_ip], p)
+    def fake_lookup(host, port, *args, **kwargs):
+        if host not in seen.dns:  # an address, or a name that does not exist
+            return lookup(host, port, type=socket.SOCK_STREAM, flags=socket.AI_NUMERICHOST)
+        answer = seen.dns[host]
+        return [(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))
+                for ip in (answer() if callable(answer) else answer)]
 
-        monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-        monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
+    def fake_connect(sock, address):
+        seen.dialled.append(address[0])
+        connect(sock, server.server_address)
 
-        url = f"http://evil.example:{port}/secret"
-        status, final, err = C.Fetcher(delay=0)._open(url, "HEAD")
-        assert status is None and final == url and (err or "").startswith("blocked:")
-        assert hits == [] and dns_calls == [("evil.example", port)]
-
-        # End-to-end through links_report: blocked without GET retry and never touches the local server.
-        dns_calls.clear()
-        root = write(tmp_path / "r", {"README.md": f"[evil]({url})\n"})
-        res = C.links_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0), online=True)
-        finding = res["findings"][0]
-        assert finding["status"] == "unverified" and finding["reason"].startswith("blocked:")
-        assert hits == [] and dns_calls == [("evil.example", port)]
-    finally:
-        srv.shutdown()
-        srv.server_close()
-
-
-def test_fetcher_blocks_empty_dns_and_handles_gaierror_cleanly(monkeypatch, tmp_path):
-    import socket
-    import urllib.request
-
-    monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
-
-    # Empty DNS answer fails closed.
-    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, *a, **kw: [])
-    status, final, err = C.Fetcher(delay=0)._open("http://empty.example/path", "HEAD")
-    assert status is None and final == "http://empty.example/path" and (err or "").startswith("blocked:")
-
-    # gaierror returns a clean "dns" fetch error (not an unhandled exception) and does not retry with GET.
-    lookups = []
-
-    def fail_dns(host, port, *a, **kw):
-        lookups.append((host, port))
-        raise socket.gaierror("NXDOMAIN")
-
-    monkeypatch.setattr(socket, "getaddrinfo", fail_dns)
-    root = write(tmp_path / "r", {"README.md": "[missing](http://missing.example/path)\n"})
-    res = C.links_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0), online=True)
-    assert res["findings"][0]["status"] == "broken" and res["findings"][0]["reason"] == "host does not resolve"
-    assert lookups == [("missing.example", 80)]
-
-    # Literal special metadata hostname is blocked before DNS is ever queried.
-    def forbid_dns(host, port, *a, **kw):
-        raise AssertionError(f"DNS must not be queried for literal blocked host: {host}")
-
-    monkeypatch.setattr(socket, "getaddrinfo", forbid_dns)
-    status, final, err = C.Fetcher(delay=0)._open("http://metadata.google.internal/computeMetadata/v1/", "HEAD")
-    assert status is None and (err or "").startswith("blocked:")
-
-
-@pytest.mark.parametrize("answers", [
-    ["93.184.216.34", "127.0.0.1"],
-    ["127.0.0.1", "93.184.216.34"],
-    ["93.184.216.34", "::1"],
-    ["2606:4700:4700::1111", "169.254.169.254"],
-])
-def test_fetcher_rejects_mixed_public_and_private_dns_answers(monkeypatch, answers):
-    import socket
-    import urllib.request
-
-    monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
-    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, *a, **kw: _dns_entries(answers, port))
-
-    def forbid_socket(*args, **kwargs):
-        raise AssertionError("Socket must never be created when any DNS answer is private")
-
-    monkeypatch.setattr(socket, "socket", forbid_socket)
-    status, final, err = C.Fetcher(delay=0)._open("http://mixed.example/page", "HEAD")
-    assert status is None and final == "http://mixed.example/page" and (err or "").startswith("blocked:")
-
-
-@pytest.mark.parametrize("rebind_addrs", [
-    ["127.0.0.1"],
-    ["::1"],
-    ["169.254.169.254"],
-    ["::ffff:169.254.169.254"],
-    ["64:ff9b::169.254.169.254"],
-    ["93.184.216.34", "127.0.0.1"],
-])
-def test_fetcher_blocks_redirect_to_hostname_resolving_to_private_ip(monkeypatch, tmp_path, rebind_addrs):
-    srv, port, hits = _start_loopback_http_server()
-    try:
-        start = "http://public.example/go"
-        target = f"http://rebind.example:{port}/secret"
-        seen = _mock_http_routes(monkeypatch, {start: (302, target)}, dns={"rebind.example": rebind_addrs})
-        status, final, err = C.Fetcher(delay=0)._open(start, "HEAD")
-        assert status is None and final == start and (err or "").startswith("blocked:")
-        assert seen == [(start, "HEAD")] and hits == []
-
-        seen.clear()
-        root = write(tmp_path / "r", {"README.md": f"[redir]({start})\n"})
-        res = C.links_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0), online=True)
-        finding = res["findings"][0]
-        assert finding["status"] == "unverified" and finding["reason"].startswith("blocked:")
-        assert seen == [(start, "HEAD")] and hits == []
-    finally:
-        srv.shutdown()
-        srv.server_close()
-
-
-def test_fetcher_pins_validated_ip_against_dns_rebinding_toctou(monkeypatch):
-    import socket
-    import urllib.request
-
-    srv, srv_port, hits = _start_loopback_http_server(routes={
-        ("public.example", "/start"): (302, "http://rebound.example/final"),
-    })
-    real_socket = socket.socket
-    dns_calls = []
-    connected_addrs = []
-    per_host_count: dict[str, int] = {}
-
-    class _RecordingSocket(real_socket):
-        def connect(self, address):
-            connected_addrs.append(address)
-            if address[0] == "127.0.0.1":
-                raise AssertionError(f"DNS rebinding TOCTOU: connected to loopback {address}")
-            assert address == ("93.184.216.34", 80), f"Expected pinned public IP, got {address}"
-            return super().connect(("127.0.0.1", srv_port))
-
-    def rebinding_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
-        dns_calls.append((host, port))
-        n = per_host_count.get(host, 0) + 1
-        per_host_count[host] = n
-        # Call 1 returns a public IP; any second lookup would rebind to loopback.
-        ip = "93.184.216.34" if n == 1 else "127.0.0.1"
-        return _dns_entries([ip], port)
-
-    try:
-        monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
-        monkeypatch.setattr(socket, "getaddrinfo", rebinding_getaddrinfo)
-        monkeypatch.setattr(socket, "socket", _RecordingSocket)
-
-        # Direct fetch: single DNS lookup, connects directly to pinned IP, preserves original Host header.
-        assert C.Fetcher(delay=0)._open("http://public.example/page", "HEAD") == (
-            200, "http://public.example/page", None)
-        assert dns_calls == [("public.example", 80)]
-        assert connected_addrs == [("93.184.216.34", 80)]
-        assert hits == [("HEAD", "/page", "public.example")]
-
-        # Redirect fetch: each hop resolves once, pins validated IP, preserves each hop's Host header.
-        dns_calls.clear()
-        connected_addrs.clear()
-        hits.clear()
-        per_host_count.clear()
-        assert C.Fetcher(delay=0)._open("http://public.example/start", "HEAD") == (
-            200, "http://rebound.example/final", None)
-        assert dns_calls == [("public.example", 80), ("rebound.example", 80)]
-        assert connected_addrs == [("93.184.216.34", 80), ("93.184.216.34", 80)]
-        assert hits == [("HEAD", "/start", "public.example"), ("HEAD", "/final", "rebound.example")]
-    finally:
-        srv.shutdown()
-        srv.server_close()
-
-
-def test_fetcher_public_https_pins_ip_and_preserves_host_and_sni(monkeypatch):
-    import socket
-    import ssl
-    import urllib.request
-
-    srv, srv_port, hits = _start_loopback_http_server()
-    real_socket = socket.socket
-    dns_calls = []
-    connected_addrs = []
-    tls_calls = []
-
-    class _RecordingSocket(real_socket):
-        def connect(self, address):
-            connected_addrs.append(address)
-            if address[0] == "127.0.0.1":
-                raise AssertionError(f"DNS rebinding TOCTOU: connected to loopback {address}")
-            assert address == ("93.184.216.34", 443), f"Expected pinned public IP, got {address}"
-            return super().connect(("127.0.0.1", srv_port))
-
-    def fake_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
-        dns_calls.append((host, port))
-        ip = "93.184.216.34" if len(dns_calls) == 1 else "127.0.0.1"
-        return _dns_entries([ip], port)
-
-    def fake_wrap_socket(self, sock, server_side=False, do_handshake_on_connect=True,
-                         suppress_ragged_eofs=True, server_hostname=None, session=None):
-        tls_calls.append((server_hostname, self.check_hostname))
+    def fake_tls(context, sock, server_hostname=None, **kwargs):
+        seen.tls.append((server_hostname, context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED))
         return sock
 
-    try:
-        monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
-        monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-        monkeypatch.setattr(socket, "socket", _RecordingSocket)
-        monkeypatch.setattr(ssl.SSLContext, "wrap_socket", fake_wrap_socket)
-
-        assert C.Fetcher(delay=0)._open("https://tls.public.example/secure", "HEAD") == (
-            200, "https://tls.public.example/secure", None)
-        assert dns_calls == [("tls.public.example", 443)]
-        assert connected_addrs == [("93.184.216.34", 443)]
-        assert tls_calls == [("tls.public.example", True)]
-        assert hits == [("HEAD", "/secure", "tls.public.example")]
-    finally:
-        srv.shutdown()
-        srv.server_close()
+    monkeypatch.setattr(socket, "getaddrinfo", fake_lookup)
+    monkeypatch.setattr(socket.socket, "connect", fake_connect)
+    monkeypatch.setattr(ssl.SSLContext, "wrap_socket", fake_tls)
+    monkeypatch.setattr(urllib.request, "getproxies", lambda: seen.proxies)
+    monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: host in seen.no_proxy)
+    with Server(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        yield seen
+        server.shutdown()
 
 
-def test_fetcher_end_to_end_real_redirect_to_loopback_dns_and_literal_public_ip(monkeypatch):
-    import socket
-    import urllib.request
+@pytest.mark.parametrize("host,private", [
+    *[(h, True) for h in ("127.0.0.2", "10.0.0.1", "100.64.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1", "::1",
+                          "fe80::1", "fc00::1", "fec0::2", "ff0e::1", "::ffff:10.0.0.1", "::127.0.0.1",
+                          "64:ff9b::10.0.0.1", "64:ff9b:1::1", "2002:7f00:1::1")],
+    *[(h, False) for h in ("8.8.8.8", "2606:4700:4700::1111", "64:ff9b::8.8.8.8", "github.com", "10.example.org", "")],
+])
+def test_private_addresses(host, private):
+    assert C._private_host(host) is private
 
-    target_srv, target_port, target_hits = _start_loopback_http_server()
-    redir_srv, redir_port, redir_hits = _start_loopback_http_server(routes={
-        ("public.example", "/go"): (302, f"http://rebind.example:{target_port}/secret"),
-    })
-    real_socket = socket.socket
-    dns_calls = []
-    connected_addrs = []
 
-    class _RecordingSocket(real_socket):
-        def connect(self, address):
-            connected_addrs.append(address)
-            if address[0] == "127.0.0.1":
-                raise AssertionError(f"Must never connect to loopback address {address}")
-            if address == ("93.184.216.34", 80):
-                return super().connect(("127.0.0.1", redir_port))
-            raise AssertionError(f"Unexpected connect target {address}")
+@pytest.mark.parametrize("target", [
+    "http://127.0.0.2/", "http://[::ffff:169.254.169.254]/", "http://localhost.:8080/", "http://nas.home.complete.tech/",
+    "http://metadata.example/", "https://mixed.example/", "http://127.1/", "http://%31%30.0.0.5/",
+    "http://user:pw@public.example/", "http://public.example%0d%0aX:%201/", "http:no-host", "file://public.example/x",
+])
+def test_unsafe_targets_are_refused_directly_and_behind_a_redirect(net, target):
+    net.dns.update({"metadata.example": ["169.254.169.254"], "mixed.example": [PUBLIC, "::1"], "127.1": ["127.0.0.1"]})
+    net.sites["/go"] = (302, {"Location": target}, [])
+    for url in (target, "https://public.example/go"):
+        res = C.Fetcher(delay=0).check(url)
+        assert res["status"] is None and res["error"].startswith("blocked:")
+    assert net.dialled == [PUBLIC] and net.requests == [("HEAD", "public.example", "/go")]  # and no GET retry
 
-    def fake_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
-        dns_calls.append((host, port))
-        if host == "public.example":
-            return _dns_entries(["93.184.216.34"], port)
-        if host == "rebind.example":
-            return _dns_entries(["127.0.0.1"], port)
-        raise AssertionError(f"Unexpected DNS lookup for {host}")
 
-    try:
-        monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
-        monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-        monkeypatch.setattr(socket, "socket", _RecordingSocket)
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_the_checked_address_is_the_one_dialled(net, scheme):
+    net.dns["rebind.example"] = iter([[PUBLIC], ["127.0.0.1"]]).__next__  # a second lookup would be private
+    assert C.Fetcher(delay=0).check(f"{scheme}://rebind.example/page")["status"] == 200
+    assert net.dialled == [PUBLIC] and net.requests == [("HEAD", "rebind.example", "/page")]
+    assert net.tls == ([("rebind.example", True)] if scheme == "https" else [])
 
-        # Real HTTP redirect over _PinnedHTTPConnection -> _SafeRedirectHandler blocks rebind.example before connect.
-        status, final, err = C.Fetcher(delay=0)._open("http://public.example/go", "HEAD")
-        assert status is None and final == "http://public.example/go" and (err or "").startswith("blocked:")
-        assert redir_hits == [("HEAD", "/go", "public.example")]
-        assert target_hits == []
-        assert dns_calls == [("public.example", 80), ("rebind.example", target_port)]
-        assert connected_addrs == [("93.184.216.34", 80)]
 
-        # Literal public IP skips DNS completely and connects directly to the validated IP.
-        dns_calls.clear()
-        connected_addrs.clear()
-        redir_hits.clear()
-        assert C.Fetcher(delay=0)._open("http://93.184.216.34/ok", "HEAD") == (200, "http://93.184.216.34/ok", None)
-        assert dns_calls == []
-        assert connected_addrs == [("93.184.216.34", 80)]
-        assert redir_hits == [("HEAD", "/ok", "93.184.216.34")]
-    finally:
-        redir_srv.shutdown()
-        redir_srv.server_close()
-        target_srv.shutdown()
-        target_srv.server_close()
+def test_redirects_are_followed_up_to_the_limit(net):
+    utf8 = "/caf\u00e9 9".encode().decode("latin-1")  # raw UTF-8 in the header, as some servers send it
+    net.sites = {f"/{n}": (302, {"Location": f"/{n + 1}" if n < 8 else utf8}, []) for n in range(9)}
+    net.sites["/caf%C3%A9%209"] = (301, {"Location": "https://public.example/end"}, [])
+    res = C.Fetcher(delay=0).check("http://public.example/0")
+    assert (res["status"], res["final"]) == (200, "https://public.example/end") and len(net.requests) == 11
+    net.sites["/end"] = (302, {"Location": "/0"}, [])
+    res = C.Fetcher(delay=0).check("http://public.example/0")
+    assert res["status"] is None and res["error"] == "blocked: more than 10 redirects"
+
+
+def test_a_redirect_body_is_not_read(net):
+    sent = []
+    net.sites = {("HEAD", "/big"): (405, {}, []),
+                 ("GET", "/big"): (302, {"Location": "/end"}, (sent.append(n) or b"x" * 65536 for n in range(1024)))}
+    assert C.Fetcher(delay=0).check("http://public.example/big")["status"] == 200
+    assert len(sent) < 1024
+
+
+def test_https_links_go_through_the_proxy_and_http_links_do_not(net):
+    net.proxies = dict.fromkeys(("http", "https"), "http://user:secret@proxy.example:3128")
+    # only the proxy can look this name up; the link's own host is never dialled, so it never sees the password
+    assert C.Fetcher(delay=0).check("https://unknown-here.example/page")["status"] == 200
+    assert net.dialled == ["10.0.0.9"] and net.tls == [("unknown-here.example", True)]
+    assert net.requests == [("CONNECT", "Basic dXNlcjpzZWNyZXQ=", "unknown-here.example:443"),
+                            ("HEAD", "unknown-here.example", "/page")]
+    net.dns.update({"intranet.example": ["10.0.0.5"], "proxy.example": [PUBLIC]})
+    for url in ("http://public.example/", "https://intranet.example/", "https://10.0.0.5/"):
+        assert C.Fetcher(delay=0).check(url)["error"].startswith("blocked:")
+    assert len(net.dialled) == 1
+    net.no_proxy.add("public.example")
+    assert C.Fetcher(delay=0).check("http://public.example/")["status"] == 200 and net.dialled[1:] == [PUBLIC]
+
+
+def test_failed_checks_are_reported_without_stopping_the_report(net, tmp_path):
+    def down():
+        raise socket.gaierror(-3, "Temporary failure in name resolution")
+
+    def gone():
+        raise socket.gaierror(-2, "Name or service not known")
+    net.dns.update({"down.example": down, "gone.example": gone})
+    net.sites["/many-headers"] = (200, {f"X-{n}": "x" for n in range(200)}, [])
+    urls = {"http://down.example/": "unverified", "http://gone.example/": "broken",
+            "http://public.example/many-headers": "unverified", "http://10.0.0.5/a.png": "allowlisted",
+            "http://public.example/ok.png": "ok"}
+    root = write(tmp_path, {"README.md": "\n\n".join(f"![x]({u})" for u in urls)})
+    res = C.links_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0), online=True)
+    assert {x["target"]: x["status"] for x in res["findings"]} == urls
+    images = C.images_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0))["remote"]
+    assert [x["http"] for x in images] == [None, None, None, None, 200] and set(net.dialled) == {PUBLIC}
 
 
 def test_links_cli_follows_an_approved_rename(capsys, checkout):
