@@ -19,10 +19,14 @@ import bisect
 import difflib
 import hashlib
 import html
+import http.client
 import io
+import ipaddress
 import json
 import re
 import shutil
+import socket
+import string
 import subprocess
 import tempfile
 import time
@@ -496,10 +500,91 @@ GITHUB_RESERVED = {"orgs", "settings", "topics", "sponsors", "marketplace", "app
                    "search", "explore", "collections", "trending", "notifications", "pricing", "enterprise", "users",
                    "site", "security", "contact", "readme", "codespaces", "new", "organizations", "account", "stars"}
 OK_STATUS, BROKEN = "ok", "broken"
+MAX_REDIRECTS = 10
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def _private_ip(ip) -> bool:
+    """Anything but a public address. A NAT64 address is judged by the IPv4 address it leads to."""
+    if ip in NAT64:
+        ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return (not ip.is_global or ip.is_multicast or ip.is_reserved
+            or (ip.version == 6 and (ip.is_site_local or ip.sixtofour is not None)))
 
 
 def _private_host(host: str) -> bool:
-    return bool(re.match(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)", host or ""))
+    try:
+        return _private_ip(ipaddress.ip_address(host))
+    except ValueError:  # a name: `_public_addresses` checks where it leads
+        return False
+
+
+def _allowlisted(host: str) -> bool:
+    host = (host or "").rstrip(".").lower()
+    return host in LINK_ALLOW_HOSTS or host.endswith(LINK_ALLOW_SUFFIX) or _private_host(host)
+
+
+def _refusal(req: urllib.request.Request) -> str | None:
+    """Why `req` must not be sent. Reads the host urllib will use (it decodes %XX), not the text of the URL."""
+    if req.type not in ("http", "https"):
+        return f"blocked: {req.type} link"
+    host = urllib.parse.urlsplit(f"//{req.host or ''}").hostname
+    if not host or re.search(r"[\x00-\x20\x7f%@\\/?#]", req.host):
+        return "blocked: no host, or credentials or invalid characters in it"
+    return f"blocked: local or example host {host}" if _allowlisted(host) else None
+
+
+def _public_addresses(host: str, port: int) -> list[tuple]:
+    """Every address of `host`, or an error when any of them is private."""
+    addresses = [info[4][:2] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    for ip, _ in addresses:
+        if _private_ip(ipaddress.ip_address(ip)):
+            raise OSError(f"blocked: {host} leads to the private or local address {ip}")
+    return addresses
+
+
+def _connect_public(host: str, port: int, timeout) -> socket.socket:
+    """Connect to an address that was just checked: a second lookup could give a different, private answer."""
+    error = OSError(f"no address for {host}")
+    for address in _public_addresses(host, port):
+        try:
+            return socket.create_connection(address, timeout)
+        except OSError as e:
+            error = e
+    raise error
+
+
+class _PublicHTTPConnection(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = _connect_public(self.host, self.port, self.timeout)
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self):
+        if self._tunnel_host:  # through the user's proxy, which looks the name up again
+            try:
+                _public_addresses(self._tunnel_host, self._tunnel_port)
+            except socket.gaierror:  # behind some proxies only the proxy can look names up
+                pass
+            return super().connect()
+        self.sock = self._context.wrap_socket(_connect_public(self.host, self.port, self.timeout),
+                                              server_hostname=self.host)
+
+
+class _PublicHandler(urllib.request.HTTPHandler, urllib.request.HTTPSHandler):
+    """Requests go to public addresses only. Behind a proxy the address is the proxy's choice, so only https links go
+    through it: the server must prove the link's host with its certificate before it gets the request."""
+
+    def http_open(self, req):
+        return self.do_open(_PublicHTTPConnection, req)
+
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPSConnection, req)
+
+    def do_open(self, http_class, req, **kwargs):
+        if req.has_proxy():  # true for an http link only: https is tunnelled
+            raise urllib.error.URLError("blocked: http link behind a proxy")
+        return super().do_open(http_class, req, **kwargs)
 
 
 class Fetcher:
@@ -522,19 +607,31 @@ class Fetcher:
                 self.cache = {}
 
     def _open(self, url: str, method: str):
-        req = urllib.request.Request(url, method=method, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
+        """One request per redirect, so each target passes the same checks as the link itself."""
+        opener = urllib.request.OpenerDirector()
+        for handler in (urllib.request.ProxyHandler(), urllib.request.UnknownHandler(), _PublicHandler()):
+            opener.add_handler(handler)
+        hop = url
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                if method == "GET":
-                    r.read(1024)
-                return r.status, r.geturl(), None
-        except urllib.error.HTTPError as e:
-            return e.code, url, None
+            for _ in range(MAX_REDIRECTS + 1):
+                req = urllib.request.Request(hop, method=method, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
+                refused = _refusal(req)
+                if refused:
+                    return None, url, refused
+                with opener.open(req, timeout=self.timeout) as r:
+                    target = r.headers["Location"] if r.status in (301, 302, 303, 307, 308) else None
+                    if not target:
+                        if method == "GET":
+                            r.read(1024)
+                        return r.status, hop, None
+                # headers are read as Latin-1: quoting restores raw UTF-8 and spaces, as urllib's own redirects do
+                hop = urllib.parse.urljoin(hop, urllib.parse.quote(target, string.punctuation, "iso-8859-1"))
+            return None, url, f"blocked: more than {MAX_REDIRECTS} redirects"
         except urllib.error.URLError as e:
             reason = str(e.reason)
             return None, url, ("dns" if "Name or service" in reason or "nodename" in reason or "getaddrinfo" in reason
                                else reason[:120])
-        except (TimeoutError, OSError, ValueError) as e:
+        except (TimeoutError, OSError, ValueError, http.client.HTTPException) as e:
             return None, url, ("timeout" if "timed out" in str(e) else str(e)[:120])
 
     def _fresh(self, key: str):
@@ -562,7 +659,8 @@ class Fetcher:
         self.left -= 1
         self.requests += 1
         status, final, err = self.opener(url, "HEAD")
-        if status in (400, 403, 405, 406, 429, 500, 501, 503) or (status is None and err not in ("dns",)):
+        if status in (400, 403, 405, 406, 429, 500, 501, 503) or (
+                status is None and err != "dns" and not (err or "").startswith("blocked:")):
             self._pace(host)
             self.requests += 1
             status, final, err = self.opener(url, "GET")
@@ -803,7 +901,7 @@ def _remote(row: dict, url: str, resolver: Resolver | None, fetcher: Fetcher | N
     u = urllib.parse.urlsplit(full)
     host = (u.hostname or "").lower()
     row["kind"] = "image" if row["image"] else "remote"
-    if host in LINK_ALLOW_HOSTS or host.endswith(LINK_ALLOW_SUFFIX) or _private_host(host):
+    if _allowlisted(host):
         return dict(row, status="allowlisted", reason="local or example host (§10.2 allowlist)")
     fixed = full.strip().rstrip("/").lower() in _fixed_urls(resolver)  # decision 18 footer and brand URLs: never rewritten
     if fixed:

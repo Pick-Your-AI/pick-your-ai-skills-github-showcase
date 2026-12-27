@@ -5,7 +5,14 @@ import json
 import os
 import random
 import re
+import socket
+import socketserver
+import ssl
 import subprocess
+import threading
+import types
+import urllib.request
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import pytest
@@ -277,6 +284,156 @@ def test_online_checks_are_cached_and_paced(brand, tmp_path):
     f2 = C.Fetcher(cache, opener=opener, gh=gh, clock=lambda: 50.0)
     C.links_report(C.Tree(root), ["README.md"], resolver=resolver(brand), fetcher=f2, online=True)
     assert len(calls) == n  # every answer came from the cache
+
+
+PUBLIC = "93.184.216.34"
+
+
+@pytest.fixture
+def net(monkeypatch):
+    """The network as `Fetcher` sees it: made-up DNS (`dns`), and one local server that answers for every address that
+    is dialled, as the sites in `sites` and as the proxy. Records what was dialled, requested and checked with TLS."""
+    seen = types.SimpleNamespace(dns={"public.example": [PUBLIC], "proxy.example": ["10.0.0.9"]}, sites={}, proxies={},
+                                 no_proxy=set(), dialled=[], requests=[], tls=[])
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            seen.requests.append((self.command, self.headers["Host"], self.path))
+            status, headers, body = seen.sites.get((self.command, self.path)) or seen.sites.get(self.path, (200, {}, []))
+            self.send_response(status)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            for chunk in body:
+                self.wfile.write(chunk)
+
+        do_GET = do_HEAD
+
+        def do_CONNECT(self):
+            seen.requests.append((self.command, self.headers["Proxy-Authorization"], self.path))
+            self.send_response(200)
+            self.end_headers()
+            self.close_connection = False  # the tunnelled request follows on the same connection
+
+        def log_message(self, *args):
+            pass
+
+    class Server(socketserver.ThreadingTCPServer):
+        daemon_threads = True
+
+        def handle_error(self, *args):  # the client may hang up early
+            pass
+
+    lookup, connect = socket.getaddrinfo, socket.socket.connect
+
+    def fake_lookup(host, port, *args, **kwargs):
+        if host not in seen.dns:  # an address, or a name that does not exist
+            return lookup(host, port, type=socket.SOCK_STREAM, flags=socket.AI_NUMERICHOST)
+        answer = seen.dns[host]
+        return [(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))
+                for ip in (answer() if callable(answer) else answer)]
+
+    def fake_connect(sock, address):
+        seen.dialled.append(address[0])
+        connect(sock, server.server_address)
+
+    def fake_tls(context, sock, server_hostname=None, **kwargs):
+        seen.tls.append((server_hostname, context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED))
+        return sock
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_lookup)
+    monkeypatch.setattr(socket.socket, "connect", fake_connect)
+    monkeypatch.setattr(ssl.SSLContext, "wrap_socket", fake_tls)
+    monkeypatch.setattr(urllib.request, "getproxies", lambda: seen.proxies)
+    monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: host in seen.no_proxy)
+    with Server(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        yield seen
+        server.shutdown()
+
+
+@pytest.mark.parametrize("host,private", [
+    *[(h, True) for h in ("127.0.0.2", "10.0.0.1", "100.64.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1", "::1",
+                          "fe80::1", "fc00::1", "fec0::2", "ff0e::1", "::ffff:10.0.0.1", "::127.0.0.1",
+                          "64:ff9b::10.0.0.1", "64:ff9b:1::1", "2002:7f00:1::1")],
+    *[(h, False) for h in ("8.8.8.8", "2606:4700:4700::1111", "64:ff9b::8.8.8.8", "github.com", "10.example.org", "")],
+])
+def test_private_addresses(host, private):
+    assert C._private_host(host) is private
+
+
+@pytest.mark.parametrize("target", [
+    "http://127.0.0.2/", "http://[::ffff:169.254.169.254]/", "http://localhost.:8080/", "http://nas.home.complete.tech/",
+    "http://metadata.example/", "https://mixed.example/", "http://127.1/", "http://%31%30.0.0.5/",
+    "http://user:pw@public.example/", "http://public.example%0d%0aX:%201/", "http:no-host", "file://public.example/x",
+])
+def test_unsafe_targets_are_refused_directly_and_behind_a_redirect(net, target):
+    net.dns.update({"metadata.example": ["169.254.169.254"], "mixed.example": [PUBLIC, "::1"], "127.1": ["127.0.0.1"]})
+    net.sites["/go"] = (302, {"Location": target}, [])
+    for url in (target, "https://public.example/go"):
+        res = C.Fetcher(delay=0).check(url)
+        assert res["status"] is None and res["error"].startswith("blocked:")
+    assert net.dialled == [PUBLIC] and net.requests == [("HEAD", "public.example", "/go")]  # and no GET retry
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_the_checked_address_is_the_one_dialled(net, scheme):
+    net.dns["rebind.example"] = iter([[PUBLIC], ["127.0.0.1"]]).__next__  # a second lookup would be private
+    assert C.Fetcher(delay=0).check(f"{scheme}://rebind.example/page")["status"] == 200
+    assert net.dialled == [PUBLIC] and net.requests == [("HEAD", "rebind.example", "/page")]
+    assert net.tls == ([("rebind.example", True)] if scheme == "https" else [])
+
+
+def test_redirects_are_followed_up_to_the_limit(net):
+    utf8 = "/caf\u00e9 9".encode().decode("latin-1")  # raw UTF-8 in the header, as some servers send it
+    net.sites = {f"/{n}": (302, {"Location": f"/{n + 1}" if n < 8 else utf8}, []) for n in range(9)}
+    net.sites["/caf%C3%A9%209"] = (301, {"Location": "https://public.example/end"}, [])
+    res = C.Fetcher(delay=0).check("http://public.example/0")
+    assert (res["status"], res["final"]) == (200, "https://public.example/end") and len(net.requests) == 11
+    net.sites["/end"] = (302, {"Location": "/0"}, [])
+    res = C.Fetcher(delay=0).check("http://public.example/0")
+    assert res["status"] is None and res["error"] == "blocked: more than 10 redirects"
+
+
+def test_a_redirect_body_is_not_read(net):
+    sent = []
+    net.sites = {("HEAD", "/big"): (405, {}, []),
+                 ("GET", "/big"): (302, {"Location": "/end"}, (sent.append(n) or b"x" * 65536 for n in range(1024)))}
+    assert C.Fetcher(delay=0).check("http://public.example/big")["status"] == 200
+    assert len(sent) < 1024
+
+
+def test_https_links_go_through_the_proxy_and_http_links_do_not(net):
+    net.proxies = dict.fromkeys(("http", "https"), "http://user:secret@proxy.example:3128")
+    # only the proxy can look this name up; the link's own host is never dialled, so it never sees the password
+    assert C.Fetcher(delay=0).check("https://unknown-here.example/page")["status"] == 200
+    assert net.dialled == ["10.0.0.9"] and net.tls == [("unknown-here.example", True)]
+    assert net.requests == [("CONNECT", "Basic dXNlcjpzZWNyZXQ=", "unknown-here.example:443"),
+                            ("HEAD", "unknown-here.example", "/page")]
+    net.dns.update({"intranet.example": ["10.0.0.5"], "proxy.example": [PUBLIC]})
+    for url in ("http://public.example/", "https://intranet.example/", "https://10.0.0.5/"):
+        assert C.Fetcher(delay=0).check(url)["error"].startswith("blocked:")
+    assert len(net.dialled) == 1
+    net.no_proxy.add("public.example")
+    assert C.Fetcher(delay=0).check("http://public.example/")["status"] == 200 and net.dialled[1:] == [PUBLIC]
+
+
+def test_failed_checks_are_reported_without_stopping_the_report(net, tmp_path):
+    def down():
+        raise socket.gaierror(-3, "Temporary failure in name resolution")
+
+    def gone():
+        raise socket.gaierror(-2, "Name or service not known")
+    net.dns.update({"down.example": down, "gone.example": gone})
+    net.sites["/many-headers"] = (200, {f"X-{n}": "x" for n in range(200)}, [])
+    urls = {"http://down.example/": "unverified", "http://gone.example/": "broken",
+            "http://public.example/many-headers": "unverified", "http://10.0.0.5/a.png": "allowlisted",
+            "http://public.example/ok.png": "ok"}
+    root = write(tmp_path, {"README.md": "\n\n".join(f"![x]({u})" for u in urls)})
+    res = C.links_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0), online=True)
+    assert {x["target"]: x["status"] for x in res["findings"]} == urls
+    images = C.images_report(C.Tree(root), ["README.md"], fetcher=C.Fetcher(delay=0))["remote"]
+    assert [x["http"] for x in images] == [None, None, None, None, 200] and set(net.dialled) == {PUBLIC}
 
 
 def test_links_cli_follows_an_approved_rename(capsys, checkout):
